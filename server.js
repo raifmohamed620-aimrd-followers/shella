@@ -176,6 +176,11 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/pin'){const po=db.posts.find(x=>x.id===b.id);if(!po||po.uid!==me)return send(400,{});meU.pin=meU.pin===po.id?null:po.id;save();return send(200,{pin:meU.pin})}
   if(p==='/api/storyview'){const st=db.stories.find(x=>x.id===b.id);if(!st)return send(404,{});if(st.uid!==me){st.views=st.views||[];if(!st.views.includes(me)){st.views.push(me);save()}}return send(200,{})}
   if(p==='/api/story'){const im=saveImg(b.image);if(!im)return send(400,{error:'اختار صورة'});db.stories.push({id:id(),uid:me,image:im,text:String(b.text||'').slice(0,100),ts:Date.now()});save();return send(200,{})}
+  if(p==='/api/memories'){const my=db.posts.filter(x=>x.uid===me).sort((a,b2)=>a.ts-b2.ts);const d=new Date();
+   const sameDay=t=>{const x=new Date(t);return x.getMonth()===d.getMonth()&&x.getDate()===d.getDate()&&x.getFullYear()<d.getFullYear()};
+   const today=my.filter(x=>sameDay(x.ts)).slice(-6).reverse().map(x=>({...view(x,me),years:d.getFullYear()-new Date(x.ts).getFullYear()}));
+   const first=my.slice(0,2).reverse().map(x=>view(x,me));
+   return send(200,{today,first,total:my.length})}
   if(p==='/api/stories'){const m={};db.stories.filter(x=>Date.now()-x.ts<864e5).forEach(x=>(m[x.uid]=m[x.uid]||[]).push(x));return send(200,Object.entries(m).map(([u,l])=>({author:pub(db.users.find(x=>x.id===u)),items:l.map(x=>({id:x.id,uid:x.uid,image:x.image,text:x.text,ts:x.ts,vc:(x.views||[]).length,viewers:x.uid===me?(x.views||[]).map(v=>pub(db.users.find(z=>z.id===v)||{name:'؟'})):[]}))}))) }
   if(p==='/api/notifs'){const l=db.notifs.filter(n=>n.to===me).reverse().slice(0,50).map(n=>{const r=n.type==='freq'?rel(me,n.from):null;return {...n,pending:!!(r&&!r.ok&&r.to===me),author:pub(db.users.find(x=>x.id===n.from)||{})}});const un=l.filter(n=>!n.read).length;if(url.searchParams.get('read')){db.notifs.forEach(n=>{if(n.to===me)n.read=true});save()}return send(200,{unread:un,list:l})}
   if(p==='/api/inbox'){const o={};db.msgs.filter(m=>m.from===me||m.to===me).forEach(m=>{const k=m.from===me?m.to:m.from;o[k]=m});const un=db.msgs.filter(m=>m.to===me&&!m.read).length;return send(200,{unread:un,list:Object.entries(o).map(([k,m])=>({user:pub(db.users.find(x=>x.id===k)||{}),last:m.text,ts:m.ts,unread:db.msgs.filter(x=>x.to===me&&x.from===k&&!x.read).length})).sort((a,b)=>b.ts-a.ts)})}
