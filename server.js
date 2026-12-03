@@ -35,7 +35,7 @@ process.on('SIGTERM',flush);process.on('SIGINT',flush);
 const id=()=>crypto.randomBytes(6).toString('hex');
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const normPh=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,'');
-const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',fc:u.fc||0,avatar:u.avatar||'',followers:u.followers||[]});
+const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',fc:u.fc||0,avatar:u.avatar||'',cover:u.cover||'',followers:u.followers||[],online:Date.now()-(u.last||0)<12e4,last:u.last||0});
 const rel=(x,y)=>db.friends.find(f=>(f.from===x&&f.to===y)||(f.from===y&&f.to===x));
 const R_TYPES=['like','love','haha','wow','sad','angry'];
 const normP=p=>{if(!Array.isArray(p.reactions))p.reactions=[];if(!Array.isArray(p.likes))p.likes=[];if(!Array.isArray(p.comments))p.comments=[];
@@ -48,7 +48,7 @@ const fview=(u,me)=>{const r=rel(me,u.id);const fl=db.friends.filter(f=>f.ok&&(f
 const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp4':'video/mp4','.webm':'video/webm'};
 function body(req){return new Promise(r=>{let b=[],n=0;req.on('data',c=>{n+=c.length;if(n<30e6)b.push(c)});req.on('end',()=>{try{r(JSON.parse(Buffer.concat(b)))}catch{r({})}})})}
 function saveImg(d){const m=/^data:(?:image|video)\/(png|jpeg|webp|gif|mp4|webm|quicktime);base64,(.+)$/.exec(d||'');if(!m)return '';const f=id()+'.'+(m[1]==='jpeg'?'jpg':m[1]==='quicktime'?'mp4':m[1]);fs.writeFileSync(path.join(UP,f),Buffer.from(m[2],'base64'));upImg(f);return '/uploads/'+f}
-const note=(to,from,type,ref)=>{if(to!==from)db.notifs.push({id:id(),to,from,type,ref,ts:Date.now(),read:false})};
+const note=(to,from,type,ref,rx)=>{if(to!==from)db.notifs.push({id:id(),to,from,type,ref,rx,ts:Date.now(),read:false})};
 async function sendCode(u){if(u.vc&&Date.now()-u.vc.last<60000)return {ok:true};
  const code=String(crypto.randomInt(100000,1000000)),sl=id();
  try{const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_KEY,'content-type':'application/json',accept:'application/json'},body:JSON.stringify({sender:{name:'شلّة',email:process.env.MAIL_FROM},to:[{email:u.email}],subject:'كود تفعيل شلّة: '+code,htmlContent:'<div dir="rtl" style="font-family:Arial,sans-serif;font-size:16px">أهلاً '+String(u.name).replace(/[<>&]/g,'')+'،<br>كود تفعيل حسابك في شلّة:<h2 style="letter-spacing:4px">'+code+'</h2>الكود صالح ١٠ دقايق. لو مش إنت اللي سجّلت تجاهل الرسالة دي.</div>'})});
@@ -105,14 +105,15 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/logout'){delete db.sessions[tok];save();res.setHeader('set-cookie','tok=;Path=/;Max-Age=0');return send(200,{})}
   if(p==='/api/me')return meU?send(200,pub(meU)):send(401,{});
   if(!meU)return send(401,{error:'سجل دخول الأول'});
+  meU.last=Date.now();
   if(p==='/api/feed'){const u=url.searchParams.get('user');let l=db.posts.filter(x=>canSee(x,me));if(u)l=l.filter(x=>x.uid===u);return send(200,[...l].reverse().slice(0,100).map(x=>view(x,me)))}
   if(p==='/api/postview'){const po=db.posts.find(x=>x.id===url.searchParams.get('id'));return po&&canSee(po,me)?send(200,view(po,me)):send(404,{error:'البوست مش موجود أو مش متاح ليك'})}
   if(p==='/api/post'){const text=String(b.text||'').slice(0,2000).trim(),image=saveImg(b.image);if(!text&&!image)return send(400,{error:'اكتب حاجة أو حط صورة'});
    const po={id:id(),uid:me,text,image,ts:Date.now(),likes:[],comments:[],reactions:[],privacy:b.privacy==='friends'?'friends':'public'};db.posts.push(po);save();return send(200,view(po,me))}
   if(p==='/api/like'||p==='/api/react'){const po=db.posts.find(x=>x.id===b.id);if(!po||!canSee(po,me))return send(404,{});normP(po);
    let t=p==='/api/like'?'tap':String(b.type||'tap');const i=po.reactions.findIndex(r=>r.uid===me),had=i>=0?po.reactions[i].t:null;
-   if(t==='tap'){if(i>=0)po.reactions.splice(i,1);else{po.reactions.push({uid:me,t:'like'});note(po.uid,me,'like',po.id)}}
-   else{t=R_TYPES.includes(t)?t:'like';if(had===t)po.reactions.splice(i,1);else{if(i>=0)po.reactions.splice(i,1);po.reactions.push({uid:me,t});note(po.uid,me,'like',po.id)}}
+   if(t==='tap'){if(i>=0)po.reactions.splice(i,1);else{po.reactions.push({uid:me,t:'like'});note(po.uid,me,'like',po.id,'like')}}
+   else{t=R_TYPES.includes(t)?t:'like';if(had===t)po.reactions.splice(i,1);else{if(i>=0)po.reactions.splice(i,1);po.reactions.push({uid:me,t});note(po.uid,me,'like',po.id,t)}}
    po.likes=po.reactions.map(r=>r.uid);save();return send(200,view(po,me))}
   if(p==='/api/comment'){const po=db.posts.find(x=>x.id===b.id),t=String(b.text||'').slice(0,500).trim();if(!po||!t||!canSee(po,me))return send(400,{});
    const cm={id:id(),uid:me,text:t,ts:Date.now()};const pc=b.pid?po.comments.find(x=>x.id===b.pid):null;if(pc)cm.pid=pc.id;
@@ -138,7 +139,7 @@ load().then(()=>http.createServer(async(req,res)=>{
     .map(u=>({u,mut:my.filter(x=>{const r=rel(x,u.id);return r&&r.ok}).length}))
     .sort((a,b2)=>b2.mut-a.mut).slice(0,10).map(x=>({...pub(x.u),mutual:x.mut})))}
   if(p==='/api/delete'){const i=db.posts.findIndex(x=>x.id===b.id&&x.uid===me);if(i>=0){db.posts.splice(i,1);save()}return send(200,{})}
-  if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=saveImg(b.avatar)||meU.avatar;save();return send(200,pub(meU))}
+  if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=saveImg(b.avatar)||meU.avatar;if(b.cover)meU.cover=saveImg(b.cover)||meU.cover;save();return send(200,pub(meU))}
   if(p==='/api/user'){const q=url.searchParams.get('u')||'';const u=db.users.find(x=>x.username===q||x.id===q);return u?send(200,fview(u,me)):send(404,{error:'مش موجود'})}
  if(p==='/api/friend'){const u=db.users.find(x=>x.id===b.id);if(!u||u.id===me)return send(400,{});const r=rel(me,u.id);
  if(!r)db.friends.push({id:id(),from:me,to:u.id,ok:false,ts:Date.now()}),note(u.id,me,'freq','');
