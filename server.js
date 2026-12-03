@@ -3,8 +3,23 @@ const http=require('http'),fs=require('fs'),path=require('path'),crypto=require(
 const PORT=process.env.PORT||3000,DB=path.join(__dirname,'db.json'),UP=path.join(__dirname,'uploads');
 fs.mkdirSync(UP,{recursive:true});
 let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[]};
-if(fs.existsSync(DB))db=Object.assign(db,JSON.parse(fs.readFileSync(DB)));
-const save=()=>fs.writeFileSync(DB,JSON.stringify(db));
+if(fs.existsSync(DB)&&!process.env.GH_TOKEN)db=Object.assign(db,JSON.parse(fs.readFileSync(DB)));
+const GH=process.env.GH_TOKEN,REPO=process.env.GH_REPO||'raifmohamed620-aimrd-followers/shella-data';
+const gh=(m,p,b,raw)=>fetch('https://api.github.com/repos/'+REPO+'/contents/'+p,{method:m,headers:{authorization:'Bearer '+GH,'user-agent':'shella','accept':raw?'application/vnd.github.raw':'application/vnd.github+json'},body:b?JSON.stringify(b):undefined});
+let sha=null,busy=false,dirty=false,tmr=null;
+async function load(){if(!GH)return;try{const m=await gh('GET','db.json');if(m.ok){sha=(await m.json()).sha;const r=await gh('GET','db.json',null,true);if(r.ok){db=Object.assign(db,JSON.parse(await r.text()));console.log('loaded db from github',db.users.length,'users')}}else console.log('no remote db yet',m.status)}catch(e){console.log('load failed',e.message)}}
+async function push(){if(!GH)return;if(busy){dirty=true;return}busy=true;dirty=false;
+ try{const c=Buffer.from(JSON.stringify(db)).toString('base64');
+  for(let i=0;i<3;i++){const r=await gh('PUT','db.json',{message:'save',content:c,sha:sha||undefined});
+   if(r.ok){sha=(await r.json()).content.sha;break}
+   if(r.status===409||r.status===422){const m=await gh('GET','db.json');if(m.ok)sha=(await m.json()).sha;else sha=null}else break}
+ }catch(e){console.log('push failed',e.message)}
+ busy=false;if(dirty)setTimeout(push,2000)}
+const save=()=>{fs.writeFileSync(DB,JSON.stringify(db));if(GH){clearTimeout(tmr);tmr=setTimeout(push,3000)}};
+const upImg=async(f)=>{if(!GH)return;for(let i=0;i<3;i++){try{const r=await gh('PUT','uploads/'+f,{message:'img',content:fs.readFileSync(path.join(UP,f)).toString('base64')});if(r.ok||r.status===422)return}catch{}await new Promise(r=>setTimeout(r,2000))}};
+const getImg=async(f)=>{if(!GH)return false;try{const r=await gh('GET','uploads/'+f,null,true);if(!r.ok)return false;fs.writeFileSync(path.join(UP,f),Buffer.from(await r.arrayBuffer()));return true}catch{return false}};
+const flush=async()=>{clearTimeout(tmr);fs.writeFileSync(DB,JSON.stringify(db));await push();process.exit(0)};
+process.on('SIGTERM',flush);process.on('SIGINT',flush);
 const id=()=>crypto.randomBytes(6).toString('hex');
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const normPh=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,'');
@@ -14,10 +29,10 @@ const fview=(u,me)=>{const r=rel(me,u.id);const fl=db.friends.filter(f=>f.ok&&(f
  return {...pub(u),friends:fl,fs:!r?'none':r.ok?'friends':r.from===me?'sent':'received'}};
 const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp4':'video/mp4','.webm':'video/webm'};
 function body(req){return new Promise(r=>{let b=[],n=0;req.on('data',c=>{n+=c.length;if(n<30e6)b.push(c)});req.on('end',()=>{try{r(JSON.parse(Buffer.concat(b)))}catch{r({})}})})}
-function saveImg(d){const m=/^data:(?:image|video)\/(png|jpeg|webp|gif|mp4|webm|quicktime);base64,(.+)$/.exec(d||'');if(!m)return '';const f=id()+'.'+(m[1]==='jpeg'?'jpg':m[1]==='quicktime'?'mp4':m[1]);fs.writeFileSync(path.join(UP,f),Buffer.from(m[2],'base64'));return '/uploads/'+f}
+function saveImg(d){const m=/^data:(?:image|video)\/(png|jpeg|webp|gif|mp4|webm|quicktime);base64,(.+)$/.exec(d||'');if(!m)return '';const f=id()+'.'+(m[1]==='jpeg'?'jpg':m[1]==='quicktime'?'mp4':m[1]);fs.writeFileSync(path.join(UP,f),Buffer.from(m[2],'base64'));upImg(f);return '/uploads/'+f}
 const note=(to,from,type,ref)=>{if(to!==from)db.notifs.push({id:id(),to,from,type,ref,ts:Date.now(),read:false})};
 const view=(p,me)=>{const u=db.users.find(x=>x.id===p.uid)||{};return{id:p.id,text:p.text,image:p.image,ts:p.ts,likes:p.likes.length,liked:p.likes.includes(me),author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
-http.createServer(async(req,res)=>{
+load().then(()=>http.createServer(async(req,res)=>{
  const send=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
  const url=new URL(req.url,'http://x');const p=url.pathname;
  const tok=(/tok=(\w+)/.exec(req.headers.cookie||'')||[])[1];const me=db.sessions[tok];const meU=db.users.find(u=>u.id===me);
@@ -29,10 +44,10 @@ http.createServer(async(req,res)=>{
    if(pw.length<4)return send(400,{error:'الباسورد لازم يكون ٤ حروف أو أكتر'});
    if(db.users.find(u=>u.phone===ph))return send(400,{error:'الرقم ده مسجل قبل كده، سجّل دخول'});
    const salt=id();const u={id:id(),username:'u'+id(),phone:ph,name:String(b.name).trim().slice(0,40),salt,pw:hash(pw,salt),bio:'',avatar:'',followers:[]};db.users.push(u);
-   const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=2592000`);return send(200,pub(u))}
+   const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=31536000`);return send(200,pub(u))}
   if(p==='/api/login'){const ph=normPh(b.phone),pw=String(b.password||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));const u=db.users.find(x=>x.phone===ph);
    if(!u||hash(pw,u.salt)!==u.pw)return send(401,{error:'رقم الموبايل أو الباسورد غلط'});
-   const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=2592000`);return send(200,pub(u))}
+   const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=31536000`);return send(200,pub(u))}
   if(p==='/api/logout'){delete db.sessions[tok];save();res.setHeader('set-cookie','tok=;Path=/;Max-Age=0');return send(200,{})}
   if(p==='/api/me')return meU?send(200,pub(meU)):send(401,{});
   if(!meU)return send(401,{error:'سجل دخول الأول'});
@@ -62,6 +77,7 @@ http.createServer(async(req,res)=>{
   return send(404,{});
  }
  let f=p.startsWith('/uploads/')?path.join(UP,path.basename(p)):path.join(__dirname,p==='/'?'index.html':(['app.js','style.css','index.html'].includes(path.basename(p))?path.basename(p):'index.html'));
+ if(p.startsWith('/uploads/')&&!fs.existsSync(f)&&!(await getImg(path.basename(p)))){res.writeHead(404);return res.end()}
  if(!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(__dirname,'index.html');
  res.writeHead(200,{'content-type':mime[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(res);
-}).listen(PORT,()=>console.log('شلّة on http://localhost:'+PORT));
+}).listen(PORT,()=>console.log('شلّة on http://localhost:'+PORT)));
