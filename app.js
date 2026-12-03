@@ -6,7 +6,7 @@ const av=(u,big)=>`<div class="av ${big?'big':''}" onclick="go('${u.username}')"
 const fileData=f=>new Promise(r=>{const x=new FileReader();x.onload=()=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1200/i.width),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.82))};i.src=x.result};x.readAsDataURL(f)});
 async function init(){try{me=await api('me')}catch{me=null}me?go():authView()}
 function authView(err=''){const s=mode==='signup';app.innerHTML=`<div class="auth card"><h1>شلّة</h1><p>اتجمّع مع شلّتك 🎉</p>
-${s?'<input id="n" type="text" placeholder="اسمك">':''}<input id="u" type="tel" inputmode="numeric" placeholder="رقم الموبايل" dir="ltr"><input id="p" type="password" inputmode="numeric" maxlength="6" placeholder="الباسورد (٦ أرقام)" dir="ltr">
+${s?'<input id="n" type="text" placeholder="اسمك">':''}<input id="u" type="tel" inputmode="numeric" placeholder="رقم الموبايل" dir="ltr"><input id="p" type="password" placeholder="الباسورد" dir="ltr">
 <div class="err">${err}</div><button class="btn" style="width:100%" onclick="auth()">${s?'سجّل حساب':'دخول'}</button>
 <p><a onclick="mode='${s?'login':'signup'}';authView()">${s?'عندي حساب':'مفيش حساب؟ سجّل'}</a></p></div>`}
 async function auth(){try{me=await api(mode,{name:$('#n')?.value,phone:$('#u').value,password:$('#p').value});go()}catch(e){authView(e.message)}}
