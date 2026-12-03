@@ -80,3 +80,17 @@ input[type=tel]{width:100%;border-radius:12px}
 .ms{font-size:11px;opacity:.7;margin-top:2px}
 .frow{padding:8px 4px;border-bottom:1px solid #221b36;cursor:pointer}
 .frow:last-child{border-bottom:0}
+/* batch 11: Facebook-style stories row + إنشاء قصة tile */
+.shd{font-size:14px;font-weight:700;margin-bottom:8px}
+.stories{display:flex;gap:10px;overflow-x:auto;padding:0 0 6px;scrollbar-width:none}
+.stories::-webkit-scrollbar{display:none}
+.stc{flex:none;width:106px;height:168px;border-radius:16px;overflow:hidden;position:relative;background:#1d1730;border:1px solid #2c2540;cursor:pointer}
+.stc .cimg{width:100%;height:100%;object-fit:cover;display:block}
+.stc .cav{position:absolute;top:8px;right:8px;width:42px;height:42px;padding:2px;border-radius:50%;background:linear-gradient(135deg,#7b2ff7,#f107a3,#ffb400);display:flex;align-items:center;justify-content:center}
+.stc .cav .av{width:100%;height:100%;border:2px solid #14101f}
+.stc .clab{position:absolute;bottom:0;left:0;right:0;padding:20px 6px 8px;font-size:12px;font-weight:700;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.85))}
+.stc.create{background:linear-gradient(160deg,#7b2ff7,#c026d3)}
+.stc.create .cav2{position:absolute;top:0;left:0;right:0;height:112px;overflow:hidden;background:#0003}
+.stc.create .cav2 img{width:100%;height:100%;object-fit:cover}
+.stc.create .cfall{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;color:#fff}
+.stc.create .cplus{position:absolute;bottom:44px;right:50%;transform:translateX(50%);width:32px;height:32px;border-radius:50%;background:#7b2ff7;border:3px solid #1d1730;color:#fff;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;font-weight:700}
