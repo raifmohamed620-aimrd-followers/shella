@@ -62,7 +62,7 @@ const view=(p,me)=>{normP(p);const u=db.users.find(x=>x.id===p.uid)||{};const rc
   if(sp&&canSee(sp,me)){normP(sp);const su=db.users.find(x=>x.id===sp.uid)||{};
    sh={id:sp.id,text:sp.text,ts:sp.ts,images:sp.images&&sp.images.length?sp.images:(sp.image?[sp.image]:[]),author:pub(su)}}
   else sh={gone:true}}
- return{id:p.id,text:p.text,image:p.image,images:imgs,ts:p.ts,edited:!!p.edited,privacy:p.privacy||'public',shared:sh,shares:db.posts.filter(x=>x.shared===p.id).length,likes:p.likes.length,liked:p.likes.includes(me),reactions:{total:p.reactions.length,counts:rc,mine:(p.reactions.find(r=>r.uid===me)||{}).t||null,rlist:p.reactions.map(r=>({t:r.t,author:pub(db.users.find(x=>x.id===r.uid)||{})}))},author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
+ return{id:p.id,text:p.text,image:p.image,images:imgs,ts:p.ts,edited:!!p.edited,privacy:p.privacy||'public',shared:sh,shares:db.posts.filter(x=>x.shared===p.id).length,saved:(((db.users.find(x=>x.id===me)||{}).saved)||[]).includes(p.id),likes:p.likes.length,liked:p.likes.includes(me),reactions:{total:p.reactions.length,counts:rc,mine:(p.reactions.find(r=>r.uid===me)||{}).t||null,rlist:p.reactions.map(r=>({t:r.t,author:pub(db.users.find(x=>x.id===r.uid)||{})}))},author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
 function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';
  const isF=u=>/^mohamed\s*raif$/i.test(String(u.name||'').trim())||String(u.phone||'')==='01017693768';
  const list=db.users.filter(isF);if(!list.length)return;
@@ -175,6 +175,9 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/inbox'){const o={};db.msgs.filter(m=>m.from===me||m.to===me).forEach(m=>{const k=m.from===me?m.to:m.from;o[k]=m});const un=db.msgs.filter(m=>m.to===me&&!m.read).length;return send(200,{unread:un,list:Object.entries(o).map(([k,m])=>({user:pub(db.users.find(x=>x.id===k)||{}),last:m.text,ts:m.ts,unread:db.msgs.filter(x=>x.to===me&&x.from===k&&!x.read).length})).sort((a,b)=>b.ts-a.ts)})}
   if(p==='/api/typing'){meU.typing={to:b.to,ts:Date.now()};return send(200,{})}
   if(p==='/api/dm'){const w=url.searchParams.get('with');db.msgs.forEach(m=>{if(m.to===me&&m.from===w)m.read=true});save();const ou=db.users.find(x=>x.id===w);const tp=ou&&ou.typing&&ou.typing.to===me&&Date.now()-ou.typing.ts<5000;return send(200,{list:db.msgs.filter(m=>(m.from===me&&m.to===w)||(m.from===w&&m.to===me)).slice(-200),typing:!!tp})}
+  if(p==='/api/save'){const po=db.posts.find(x=>x.id===b.id);if(!po||!canSee(po,me))return send(404,{});meU.saved=meU.saved||[];const i=meU.saved.indexOf(po.id);i<0?meU.saved.push(po.id):meU.saved.splice(i,1);save();return send(200,{saved:i<0})}
+  if(p==='/api/saved'){meU.saved=meU.saved||[];return send(200,db.posts.filter(x=>meU.saved.includes(x.id)&&canSee(x,me)).reverse().map(x=>view(x,me)))}
+  if(p==='/api/reactmsg'){const m=db.msgs.find(x=>x.id===b.id);if(!m||(m.from!==me&&m.to!==me))return send(404,{});m.rx=m.rx||{};if(m.rx[me])delete m.rx[me];else m.rx[me]='❤️';save();return send(200,{})}
   if(p==='/api/delmsg'){const i=db.msgs.findIndex(m=>m.id===b.id&&m.from===me);if(i>=0){db.msgs.splice(i,1);save()}return send(200,{})}
   if(p==='/api/send'){const t=String(b.text||'').slice(0,1000).trim();if(!t||!db.users.find(x=>x.id===b.to))return send(400,{});db.msgs.push({id:id(),from:me,to:b.to,text:t,ts:Date.now(),read:false});save();return send(200,{})}
   if(p==='/api/people'){return send(200,db.users.filter(u=>u.id!==me&&u.ev!==false).map(pub))}
