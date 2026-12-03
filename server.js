@@ -23,7 +23,7 @@ process.on('SIGTERM',flush);process.on('SIGINT',flush);
 const id=()=>crypto.randomBytes(6).toString('hex');
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const normPh=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,'');
-const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',avatar:u.avatar||'',followers:u.followers||[]});
+const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',fc:u.fc||0,avatar:u.avatar||'',followers:u.followers||[]});
 const rel=(x,y)=>db.friends.find(f=>(f.from===x&&f.to===y)||(f.from===y&&f.to===x));
 const fview=(u,me)=>{const r=rel(me,u.id);const fl=db.friends.filter(f=>f.ok&&(f.from===u.id||f.to===u.id)).map(f=>db.users.find(x=>x.id===(f.from===u.id?f.to:f.from))).filter(Boolean).map(pub);
  return {...pub(u),friends:fl,fs:!r?'none':r.ok?'friends':r.from===me?'sent':'received'}};
@@ -32,7 +32,7 @@ function body(req){return new Promise(r=>{let b=[],n=0;req.on('data',c=>{n+=c.le
 function saveImg(d){const m=/^data:(?:image|video)\/(png|jpeg|webp|gif|mp4|webm|quicktime);base64,(.+)$/.exec(d||'');if(!m)return '';const f=id()+'.'+(m[1]==='jpeg'?'jpg':m[1]==='quicktime'?'mp4':m[1]);fs.writeFileSync(path.join(UP,f),Buffer.from(m[2],'base64'));upImg(f);return '/uploads/'+f}
 const note=(to,from,type,ref)=>{if(to!==from)db.notifs.push({id:id(),to,from,type,ref,ts:Date.now(),read:false})};
 const view=(p,me)=>{const u=db.users.find(x=>x.id===p.uid)||{};return{id:p.id,text:p.text,image:p.image,ts:p.ts,likes:p.likes.length,liked:p.likes.includes(me),author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
-load().then(()=>http.createServer(async(req,res)=>{
+load().then(()=>{const mu=db.users.find(x=>x.name==='mohamed Raif');if(mu&&!mu.fc){mu.fc=10000;mu.bio='مؤسس تطبيق شلة';save()}}).then(()=>http.createServer(async(req,res)=>{
  const send=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
  const url=new URL(req.url,'http://x');const p=url.pathname;
  const tok=(/tok=(\w+)/.exec(req.headers.cookie||'')||[])[1];const me=db.sessions[tok];const meU=db.users.find(u=>u.id===me);
