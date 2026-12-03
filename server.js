@@ -99,13 +99,14 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/me')return meU?send(200,pub(meU)):send(401,{});
   if(!meU)return send(401,{error:'سجل دخول الأول'});
   if(p==='/api/feed'){const u=url.searchParams.get('user');let l=db.posts;if(u)l=l.filter(x=>x.uid===u);return send(200,[...l].reverse().slice(0,100).map(x=>view(x,me)))}
+  if(p==='/api/postview'){const po=db.posts.find(x=>x.id===url.searchParams.get('id'));return po?send(200,view(po,me)):send(404,{error:'البوست مش موجود'})}
   if(p==='/api/post'){const text=String(b.text||'').slice(0,2000).trim(),image=saveImg(b.image);if(!text&&!image)return send(400,{error:'اكتب حاجة أو حط صورة'});
    const po={id:id(),uid:me,text,image,ts:Date.now(),likes:[],comments:[]};db.posts.push(po);save();return send(200,view(po,me))}
   if(p==='/api/like'){const po=db.posts.find(x=>x.id===b.id);if(!po)return send(404,{});const i=po.likes.indexOf(me);i<0?po.likes.push(me):po.likes.splice(i,1);if(i<0)note(po.uid,me,'like',po.id);save();return send(200,view(po,me))}
   if(p==='/api/comment'){const po=db.posts.find(x=>x.id===b.id),t=String(b.text||'').slice(0,500).trim();if(!po||!t)return send(400,{});po.comments.push({id:id(),uid:me,text:t,ts:Date.now()});note(po.uid,me,'comment',po.id);save();return send(200,view(po,me))}
   if(p==='/api/delete'){const i=db.posts.findIndex(x=>x.id===b.id&&x.uid===me);if(i>=0){db.posts.splice(i,1);save()}return send(200,{})}
   if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=saveImg(b.avatar)||meU.avatar;save();return send(200,pub(meU))}
-  if(p==='/api/user'){const u=db.users.find(x=>x.username===url.searchParams.get('u'));return u?send(200,fview(u,me)):send(404,{error:'مش موجود'})}
+  if(p==='/api/user'){const q=url.searchParams.get('u')||'';const u=db.users.find(x=>x.username===q||x.id===q);return u?send(200,fview(u,me)):send(404,{error:'مش موجود'})}
  if(p==='/api/friend'){const u=db.users.find(x=>x.id===b.id);if(!u||u.id===me)return send(400,{});const r=rel(me,u.id);
  if(!r)db.friends.push({id:id(),from:me,to:u.id,ok:false,ts:Date.now()}),note(u.id,me,'freq','');
  else if(r.ok||r.from===me)db.friends.splice(db.friends.indexOf(r),1);
