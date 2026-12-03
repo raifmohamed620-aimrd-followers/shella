@@ -2,13 +2,16 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const PORT=process.env.PORT||3000,DB=path.join(__dirname,'db.json'),UP=path.join(__dirname,'uploads');
 fs.mkdirSync(UP,{recursive:true});
-let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[]};
+let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[]};
 if(fs.existsSync(DB))db=Object.assign(db,JSON.parse(fs.readFileSync(DB)));
 const save=()=>fs.writeFileSync(DB,JSON.stringify(db));
 const id=()=>crypto.randomBytes(6).toString('hex');
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const normPh=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,'');
 const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',avatar:u.avatar||'',followers:u.followers||[]});
+const rel=(x,y)=>db.friends.find(f=>(f.from===x&&f.to===y)||(f.from===y&&f.to===x));
+const fview=(u,me)=>{const r=rel(me,u.id);const fl=db.friends.filter(f=>f.ok&&(f.from===u.id||f.to===u.id)).map(f=>db.users.find(x=>x.id===(f.from===u.id?f.to:f.from))).filter(Boolean).map(pub);
+ return {...pub(u),friends:fl,fs:!r?'none':r.ok?'friends':r.from===me?'sent':'received'}};
 const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp4':'video/mp4','.webm':'video/webm'};
 function body(req){return new Promise(r=>{let b=[],n=0;req.on('data',c=>{n+=c.length;if(n<30e6)b.push(c)});req.on('end',()=>{try{r(JSON.parse(Buffer.concat(b)))}catch{r({})}})})}
 function saveImg(d){const m=/^data:(?:image|video)\/(png|jpeg|webp|gif|mp4|webm|quicktime);base64,(.+)$/.exec(d||'');if(!m)return '';const f=id()+'.'+(m[1]==='jpeg'?'jpg':m[1]==='quicktime'?'mp4':m[1]);fs.writeFileSync(path.join(UP,f),Buffer.from(m[2],'base64'));return '/uploads/'+f}
@@ -40,11 +43,18 @@ http.createServer(async(req,res)=>{
   if(p==='/api/comment'){const po=db.posts.find(x=>x.id===b.id),t=String(b.text||'').slice(0,500).trim();if(!po||!t)return send(400,{});po.comments.push({id:id(),uid:me,text:t,ts:Date.now()});note(po.uid,me,'comment',po.id);save();return send(200,view(po,me))}
   if(p==='/api/delete'){const i=db.posts.findIndex(x=>x.id===b.id&&x.uid===me);if(i>=0){db.posts.splice(i,1);save()}return send(200,{})}
   if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=saveImg(b.avatar)||meU.avatar;save();return send(200,pub(meU))}
-  if(p==='/api/user'){const u=db.users.find(x=>x.username===url.searchParams.get('u'));return u?send(200,pub(u)):send(404,{error:'مش موجود'})}
+  if(p==='/api/user'){const u=db.users.find(x=>x.username===url.searchParams.get('u'));return u?send(200,fview(u,me)):send(404,{error:'مش موجود'})}
+ if(p==='/api/friend'){const u=db.users.find(x=>x.id===b.id);if(!u||u.id===me)return send(400,{});const r=rel(me,u.id);
+ if(!r)db.friends.push({id:id(),from:me,to:u.id,ok:false,ts:Date.now()}),note(u.id,me,'freq','');
+ else if(r.ok||r.from===me)db.friends.splice(db.friends.indexOf(r),1);
+ else{r.ok=true;note(u.id,me,'facc','')}
+ save();return send(200,fview(u,me))}
+ if(p==='/api/friend-respond'){const r=rel(me,b.id);if(!r||r.ok||r.to!==me)return send(400,{});
+ if(b.accept){r.ok=true;note(b.id,me,'facc','')}else db.friends.splice(db.friends.indexOf(r),1);save();return send(200,{})}
   if(p==='/api/follow'){const u=db.users.find(x=>x.id===b.id);if(!u||u.id===me)return send(400,{});u.followers=u.followers||[];const i=u.followers.indexOf(me);i<0?u.followers.push(me):u.followers.splice(i,1);if(i<0)note(u.id,me,'follow','');save();return send(200,pub(u))}
   if(p==='/api/story'){const im=saveImg(b.image);if(!im)return send(400,{error:'اختار صورة'});db.stories.push({id:id(),uid:me,image:im,text:String(b.text||'').slice(0,100),ts:Date.now()});save();return send(200,{})}
   if(p==='/api/stories'){const m={};db.stories.filter(x=>Date.now()-x.ts<864e5).forEach(x=>(m[x.uid]=m[x.uid]||[]).push(x));return send(200,Object.entries(m).map(([u,l])=>({author:pub(db.users.find(x=>x.id===u)),items:l}))) }
-  if(p==='/api/notifs'){const l=db.notifs.filter(n=>n.to===me).reverse().slice(0,50).map(n=>({...n,author:pub(db.users.find(x=>x.id===n.from)||{})}));const un=l.filter(n=>!n.read).length;if(url.searchParams.get('read')){db.notifs.forEach(n=>{if(n.to===me)n.read=true});save()}return send(200,{unread:un,list:l})}
+  if(p==='/api/notifs'){const l=db.notifs.filter(n=>n.to===me).reverse().slice(0,50).map(n=>{const r=n.type==='freq'?rel(me,n.from):null;return {...n,pending:!!(r&&!r.ok&&r.to===me),author:pub(db.users.find(x=>x.id===n.from)||{})}});const un=l.filter(n=>!n.read).length;if(url.searchParams.get('read')){db.notifs.forEach(n=>{if(n.to===me)n.read=true});save()}return send(200,{unread:un,list:l})}
   if(p==='/api/inbox'){const o={};db.msgs.filter(m=>m.from===me||m.to===me).forEach(m=>{const k=m.from===me?m.to:m.from;o[k]=m});const un=db.msgs.filter(m=>m.to===me&&!m.read).length;return send(200,{unread:un,list:Object.entries(o).map(([k,m])=>({user:pub(db.users.find(x=>x.id===k)||{}),last:m.text,ts:m.ts,unread:db.msgs.filter(x=>x.to===me&&x.from===k&&!x.read).length})).sort((a,b)=>b.ts-a.ts)})}
   if(p==='/api/dm'){const w=url.searchParams.get('with');db.msgs.forEach(m=>{if(m.to===me&&m.from===w)m.read=true});save();return send(200,db.msgs.filter(m=>(m.from===me&&m.to===w)||(m.from===w&&m.to===me)).slice(-200))}
   if(p==='/api/send'){const t=String(b.text||'').slice(0,1000).trim();if(!t||!db.users.find(x=>x.id===b.to))return send(400,{});db.msgs.push({id:id(),from:me,to:b.to,text:t,ts:Date.now(),read:false});save();return send(200,{})}
