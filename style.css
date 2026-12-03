@@ -69,3 +69,14 @@ input[type=tel]{width:100%;border-radius:12px}
 .ovb{position:relative}
 /* batch 7: message reaction chip */
 .mrx{font-size:12px;background:#0006;border-radius:10px;padding:0 4px;margin-right:4px}
+/* batch 10: hamburger + القائمة grid */
+.menucard{background:linear-gradient(135deg,#7b2ff7,#c026d3);color:#fff;border:0}
+.menucard .sub{color:#f0e6ff}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.mtile{background:#1d1730;border:1px solid #2c2540;border-radius:14px;padding:14px 8px;text-align:center;cursor:pointer;transition:transform .12s,border-color .12s}
+.mtile:hover,.mtile:active{transform:translateY(-2px);border-color:#7b2ff7}
+.mico{font-size:26px;line-height:1.2}
+.mt{font-size:13px;font-weight:700;margin-top:6px}
+.ms{font-size:11px;opacity:.7;margin-top:2px}
+.frow{padding:8px 4px;border-bottom:1px solid #221b36;cursor:pointer}
+.frow:last-child{border-bottom:0}
