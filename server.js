@@ -55,8 +55,9 @@ function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';
  const list=db.users.filter(isF);if(!list.length)return;
  let ch=false;for(const u of list){if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}}
  const f=list[0],WELCOME='أنا صاحب تطبيق شلة. أهلاً بيكم في أول مجتمع مصري بنبنيه سوا 🤝';
- const hasPost=db.posts.some(p=>p&&p.uid===f.id&&String(p.text||'').indexOf('أنا صاحب تطبيق شلة')>=0);
- if(!hasPost){db.posts.unshift({id:id(),uid:f.id,text:WELCOME,image:'',ts:Date.now(),likes:[],comments:[]});ch=true;console.log('founder welcome post added')}
+ const idx=db.posts.findIndex(p=>p&&p.uid===f.id&&String(p.text||'').indexOf('أنا صاحب تطبيق شلة')>=0);
+ if(idx<0){db.posts.push({id:id(),uid:f.id,text:WELCOME,image:'',ts:Date.now(),likes:[],comments:[]});ch=true;console.log('founder welcome post added')}
+ else if(idx!==db.posts.length-1){const wp=db.posts.splice(idx,1)[0];db.posts.push(wp);ch=true;console.log('founder welcome post moved to feed top')}
  if(ch){save();console.log('founder profile fixed',list.length)}return ch}catch(e){console.log('founderFix failed',e.message)}}
 load().then(()=>http.createServer(async(req,res)=>{
  const send=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
