@@ -6,15 +6,15 @@ const av=(u,big)=>`<div class="av ${big?'big':''}" onclick="go('${u.username}')"
 const fileData=f=>new Promise(r=>{const x=new FileReader();x.onload=()=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1200/i.width),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.82))};i.src=x.result};x.readAsDataURL(f)});
 async function init(){try{me=await api('me')}catch{me=null}me?go():authView()}
 function authView(err=''){const s=mode==='signup';app.innerHTML=`<div class="auth card"><h1>شلّة</h1><p>اتجمّع مع شلّتك 🎉</p>
-${s?'<input id="n" type="text" placeholder="اسمك">':''}<input id="u" type="text" placeholder="اسم المستخدم (إنجليزي)" dir="ltr"><input id="p" type="password" placeholder="الباسورد" dir="ltr">
+${s?'<input id="n" type="text" placeholder="اسمك">':''}<input id="u" type="tel" inputmode="numeric" placeholder="رقم الموبايل" dir="ltr"><input id="p" type="password" inputmode="numeric" maxlength="6" placeholder="الباسورد (٦ أرقام)" dir="ltr">
 <div class="err">${err}</div><button class="btn" style="width:100%" onclick="auth()">${s?'سجّل حساب':'دخول'}</button>
 <p><a onclick="mode='${s?'login':'signup'}';authView()">${s?'عندي حساب':'مفيش حساب؟ سجّل'}</a></p></div>`}
-async function auth(){try{me=await api(mode,{name:$('#n')?.value,username:$('#u').value,password:$('#p').value});go()}catch(e){authView(e.message)}}
+async function auth(){try{me=await api(mode,{name:$('#n')?.value,phone:$('#u').value,password:$('#p').value});go()}catch(e){authView(e.message)}}
 function shell(inner){app.innerHTML=`<header><h1 onclick="go()">شلّة</h1><nav><button onclick="go()">🏠</button><button onclick="inbox()">💬<i id="b1"></i></button><button onclick="notifs()">🔔<i id="b2"></i></button><button onclick="go('${me.username}')">👤</button><button onclick="logout()">خروج</button></nav></header><main>${inner}</main>`}
 async function logout(){await api('logout',{});me=null;mode='login';authView()}
 let img='';
 async function go(u){img='';if(u){const pr=await api('user?u='+u),posts=await api('feed?user='+pr.id),mine=pr.id===me.id;
- shell(`<div class="card" style="text-align:center">${av(pr,1).replace('cursor:pointer','')}<h2 style="margin:8px 0 2px">${esc(pr.name)}</h2><div class="sub" dir="ltr">@${pr.username}</div><p>${esc(pr.bio)||'<span class="sub">مفيش نبذة</span>'}</p><div class="sub">${pr.followers.length} متابع · ${posts.length} بوست</div><p>
+ shell(`<div class="card" style="text-align:center">${av(pr,1).replace('cursor:pointer','')}<h2 style="margin:8px 0 2px">${esc(pr.name)}</h2><p>${esc(pr.bio)||'<span class="sub">مفيش نبذة</span>'}</p><div class="sub">${pr.followers.length} متابع · ${posts.length} بوست</div><p>
  ${mine?`<button class="btn light" onclick="editP()">تعديل البروفايل</button>`:`<button class="btn" onclick="follow('${pr.id}','${pr.username}')">${pr.followers.includes(me.id)?'إلغاء المتابعة':'متابعة'}</button>`}</p></div><div id="feed"></div>`);
  renderPosts(posts)}else{shell(`<div id="stories" class="stories"></div><div class="card"><textarea id="t" placeholder="بتفكر في إيه يا ${esc(me.name)}؟"></textarea><div id="pv"></div><div class="bar"><label class="btn light">📷 صورة / 🎬 فيديو<input type="file" accept="image/*,video/*" hidden onchange="pick(this)"></label><button class="btn" onclick="post()">انشر</button></div></div><div id="feed"></div>`);renderPosts(await api('feed'));loadStories()}badges()}
 const isV=u=>/\.(mp4|webm)$/.test(u)||/^data:video/.test(u);
