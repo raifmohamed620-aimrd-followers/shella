@@ -44,7 +44,8 @@ const normP=p=>{if(!Array.isArray(p.reactions))p.reactions=[];if(!Array.isArray(
 const canSee=(po,me)=>{if(!po)return false;if(po.uid===me)return true;if(po.privacy!=='friends')return true;const r=rel(me,po.uid);return !!(r&&r.ok)};
 const tagsOf=t=>{const m=String(t||'').match(/#([\p{L}\p{N}_]+)/gu);return m?m.map(x=>x.slice(1).toLowerCase()):[]};
 const fview=(u,me)=>{const r=rel(me,u.id);const fl=db.friends.filter(f=>f.ok&&(f.from===u.id||f.to===u.id)).map(f=>db.users.find(x=>x.id===(f.from===u.id?f.to:f.from))).filter(Boolean).map(pub);
- return {...pub(u),friends:fl,followersList:(u.followers||[]).map(f=>pub(db.users.find(x=>x.id===f)||{name:'؟'})),pin:u.pin||'',fs:!r?'none':r.ok?'friends':r.from===me?'sent':'received'}};
+ const mf=u.id===me?[]:fl.filter(f=>{const r2=rel(me,f.id);return r2&&r2.ok});
+ return {...pub(u),friends:fl,followersList:(u.followers||[]).map(f=>pub(db.users.find(x=>x.id===f)||{name:'؟'})),mutual:mf,pin:u.pin||'',fs:!r?'none':r.ok?'friends':r.from===me?'sent':'received'}};
 const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp4':'video/mp4','.webm':'video/webm'};
 function body(req){return new Promise(r=>{let b=[],n=0;req.on('data',c=>{n+=c.length;if(n<30e6)b.push(c)});req.on('end',()=>{try{r(JSON.parse(Buffer.concat(b)))}catch{r({})}})})}
 function saveImg(d){const m=/^data:(?:image|video)\/(png|jpeg|webp|gif|mp4|webm|quicktime);base64,(.+)$/.exec(d||'');if(!m)return '';const f=id()+'.'+(m[1]==='jpeg'?'jpg':m[1]==='quicktime'?'mp4':m[1]);fs.writeFileSync(path.join(UP,f),Buffer.from(m[2],'base64'));upImg(f);return '/uploads/'+f}
