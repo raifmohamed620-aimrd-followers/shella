@@ -63,3 +63,7 @@ input[type=tel]{width:100%;border-radius:12px}
 .imgs{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
 .pgrid{width:calc(50% - 2px);border-radius:10px;object-fit:cover;max-height:220px}
 .sh{border:1px solid #2c2540;border-radius:12px;padding:10px;margin-top:8px}
+/* batch 4: friends list modal, story viewers */
+.flist{max-height:60vh;overflow-y:auto;width:300px;max-width:85vw;background:#18142a;border-radius:14px;padding:10px}
+.vw{position:absolute;bottom:12px;right:12px;background:#0009;padding:6px 12px;border-radius:20px;cursor:pointer}
+.ovb{position:relative}
