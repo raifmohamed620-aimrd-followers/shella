@@ -20,14 +20,14 @@ http.createServer(async(req,res)=>{
  const tok=(/tok=(\w+)/.exec(req.headers.cookie||'')||[])[1];const me=db.sessions[tok];const meU=db.users.find(u=>u.id===me);
  if(p.startsWith('/api/')){
   const b=req.method==='POST'?await body(req):{};
-  if(p==='/api/signup'){const ph=normPh(b.phone),pw=normPh(b.password);
+  if(p==='/api/signup'){const ph=normPh(b.phone),pw=String(b.password||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
    if(!b.name||!String(b.name).trim())return send(400,{error:'اكتب اسمك'});
    if(!/^\d{8,15}$/.test(ph))return send(400,{error:'اكتب رقم موبايل صحيح'});
-   if(!/^\d{6}$/.test(pw))return send(400,{error:'الباسورد لازم يبقى ٦ أرقام'});
+   if(pw.length<4)return send(400,{error:'الباسورد لازم يكون ٤ حروف أو أكتر'});
    if(db.users.find(u=>u.phone===ph))return send(400,{error:'الرقم ده مسجل قبل كده، سجّل دخول'});
    const salt=id();const u={id:id(),username:'u'+id(),phone:ph,name:String(b.name).trim().slice(0,40),salt,pw:hash(pw,salt),bio:'',avatar:'',followers:[]};db.users.push(u);
    const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=2592000`);return send(200,pub(u))}
-  if(p==='/api/login'){const ph=normPh(b.phone),pw=normPh(b.password);const u=db.users.find(x=>x.phone===ph);
+  if(p==='/api/login'){const ph=normPh(b.phone),pw=String(b.password||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));const u=db.users.find(x=>x.phone===ph);
    if(!u||hash(pw,u.salt)!==u.pw)return send(401,{error:'رقم الموبايل أو الباسورد غلط'});
    const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=2592000`);return send(200,pub(u))}
   if(p==='/api/logout'){delete db.sessions[tok];save();res.setHeader('set-cookie','tok=;Path=/;Max-Age=0');return send(200,{})}
