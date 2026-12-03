@@ -27,3 +27,17 @@ header nav button{font-size:17px;position:relative;padding:6px 12px}i.bd{positio
 .m{background:#efe9fb;padding:8px 12px;border-radius:16px;max-width:75%;align-self:flex-start}.m.me{background:linear-gradient(135deg,#7b2ff7,#f107a3);color:#fff;align-self:flex-end}
 #ov{position:fixed;inset:0;background:#000;z-index:20}.ovb{height:100%;display:flex;align-items:center;justify-content:center;position:relative}.ovb img{max-width:100%;max-height:100%}
 .bars{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:4px}.bars b{flex:1;height:3px;background:#666;border-radius:2px}.bars b.f{background:#fff}.who{position:absolute;top:24px;right:14px;color:#fff;font-weight:700}
+/* dark theme */
+body{background:#000;color:#f2eefc}
+.card{background:#14101f;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.sub{color:#a9a3bd}
+textarea,input[type=text],input[type=password],input[type=tel]{border:1px solid #3a2f57;background:#1d1730;color:#fff}
+::placeholder{color:#8f87a8}
+.btn.light{background:#2a1f45;color:#d8c5ff}
+.actions{border-top:1px solid #2c2540}.actions button{color:#c9c3dc}
+.cm{background:#1d1730}.nt.new{background:#2a1f45}
+.m{background:#2a1f45;color:#fff}.m.me{color:#fff}
+.ring.add{background:#14101f}.ring .av{border-color:#14101f}
+.err{color:#ff6b81}a{color:#c084fc}
+.auth input#u{font-size:22px;padding:18px 14px;margin-bottom:26px;letter-spacing:1px}
+.auth input#p{font-size:18px;padding:14px}
