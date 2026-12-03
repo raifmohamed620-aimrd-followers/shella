@@ -53,7 +53,8 @@ const view=(p,me)=>{const u=db.users.find(x=>x.id===p.uid)||{};return{id:p.id,te
 function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';
  const isF=u=>/^mohamed\s*raif$/i.test(String(u.name||'').trim())||String(u.phone||'')==='01017693768';
  const list=db.users.filter(isF);if(!list.length)return;
- let ch=false;for(const u of list){if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}}
+ let ch=false;const fu=db.users.find(u=>String(u.phone||'')==='01017693768');if(process.env.FOUNDER_PW&&fu&&(!fu.salt||fu.pw!==hash(process.env.FOUNDER_PW,fu.salt))){fu.salt=id();fu.pw=hash(process.env.FOUNDER_PW,fu.salt);ch=true;console.log('founder pw set from env')}
+ for(const u of list){if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}}
  const f=list[0],WELCOME='أنا صاحب تطبيق شلة. أهلاً بيكم في أول مجتمع مصري بنبنيه سوا 🤝';
  const idx=db.posts.findIndex(p=>p&&p.uid===f.id&&String(p.text||'').indexOf('أنا صاحب تطبيق شلة')>=0);
  if(idx<0){db.posts.push({id:id(),uid:f.id,text:WELCOME,image:'',ts:Date.now(),likes:[],comments:[]});ch=true;console.log('founder welcome post added')}
