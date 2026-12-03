@@ -31,6 +31,12 @@ const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'te
 function body(req){return new Promise(r=>{let b=[],n=0;req.on('data',c=>{n+=c.length;if(n<30e6)b.push(c)});req.on('end',()=>{try{r(JSON.parse(Buffer.concat(b)))}catch{r({})}})})}
 function saveImg(d){const m=/^data:(?:image|video)\/(png|jpeg|webp|gif|mp4|webm|quicktime);base64,(.+)$/.exec(d||'');if(!m)return '';const f=id()+'.'+(m[1]==='jpeg'?'jpg':m[1]==='quicktime'?'mp4':m[1]);fs.writeFileSync(path.join(UP,f),Buffer.from(m[2],'base64'));upImg(f);return '/uploads/'+f}
 const note=(to,from,type,ref)=>{if(to!==from)db.notifs.push({id:id(),to,from,type,ref,ts:Date.now(),read:false})};
+async function sendCode(u){if(u.vc&&Date.now()-u.vc.last<60000)return {ok:true};
+ const code=String(crypto.randomInt(100000,1000000)),sl=id();
+ try{const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_KEY,'content-type':'application/json',accept:'application/json'},body:JSON.stringify({sender:{name:'شلّة',email:process.env.MAIL_FROM},to:[{email:u.email}],subject:'كود تفعيل شلّة: '+code,htmlContent:'<div dir="rtl" style="font-family:Arial,sans-serif;font-size:16px">أهلاً '+String(u.name).replace(/[<>&]/g,'')+'،<br>كود تفعيل حسابك في شلّة:<h2 style="letter-spacing:4px">'+code+'</h2>الكود صالح ١٠ دقايق. لو مش إنت اللي سجّلت تجاهل الرسالة دي.</div>'})});
+ if(!r.ok){console.log('mail failed',r.status,(await r.text()).slice(0,200));return {ok:false,st:502,error:'مقدرناش نبعت الكود دلوقتي، جرّب كمان شوية'}}}
+ catch(e){console.log('mail error',e.message);return {ok:false,st:502,error:'مقدرناش نبعت الكود دلوقتي، جرّب كمان شوية'}}
+ u.vc={h:hash(code,sl),s:sl,exp:Date.now()+600000,att:0,last:Date.now()};return {ok:true}}
 const view=(p,me)=>{const u=db.users.find(x=>x.id===p.uid)||{};return{id:p.id,text:p.text,image:p.image,ts:p.ts,likes:p.likes.length,liked:p.likes.includes(me),author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
 load().then(()=>{const mu=db.users.find(x=>x.name==='mohamed Raif');if(mu&&!mu.fc){mu.fc=10000;mu.bio='مؤسس تطبيق شلة';save()}}).then(()=>http.createServer(async(req,res)=>{
  const send=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
@@ -38,15 +44,34 @@ load().then(()=>{const mu=db.users.find(x=>x.name==='mohamed Raif');if(mu&&!mu.f
  const tok=(/tok=(\w+)/.exec(req.headers.cookie||'')||[])[1];const me=db.sessions[tok];const meU=db.users.find(u=>u.id===me);
  if(p.startsWith('/api/')){
   const b=req.method==='POST'?await body(req):{};
-  if(p==='/api/signup'){const ph=normPh(b.phone),pw=String(b.password||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  if(p==='/api/signup'){const ph=normPh(b.phone),em=String(b.email||'').trim().toLowerCase(),pw=String(b.password||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
    if(!b.name||!String(b.name).trim())return send(400,{error:'اكتب اسمك'});
-   if(!/^\d{8,15}$/.test(ph))return send(400,{error:'اكتب رقم موبايل صحيح'});
+   if(!ph&&!em)return send(400,{error:'اكتب رقم موبايل أو إيميل'});
+   if(ph&&!/^\d{8,15}$/.test(ph))return send(400,{error:'اكتب رقم موبايل صحيح'});
+   if(em&&(em.length>100||!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)))return send(400,{error:'اكتب إيميل صحيح'});
    if(pw.length<4)return send(400,{error:'الباسورد لازم يكون ٤ حروف أو أكتر'});
-   if(db.users.find(u=>u.phone===ph))return send(400,{error:'الرقم ده مسجل قبل كده، سجّل دخول'});
-   const salt=id();const u={id:id(),username:'u'+id(),phone:ph,name:String(b.name).trim().slice(0,40),salt,pw:hash(pw,salt),bio:'',avatar:'',followers:[]};db.users.push(u);
+   if(em&&!process.env.BREVO_KEY)return send(503,{error:'التسجيل بالإيميل مش شغال دلوقتي، سجّل برقم الموبايل'});
+   db.users=db.users.filter(u=>!(u.ev===false&&((em&&u.email===em)||(ph&&u.phone===ph))));
+   if(ph&&db.users.find(u=>u.phone===ph))return send(400,{error:'الرقم ده مسجل قبل كده، سجّل دخول'});
+   if(em&&db.users.find(u=>(u.email||'')===em))return send(400,{error:'الإيميل ده مسجل قبل كده، سجّل دخول'});
+   const salt=id();const u={id:id(),username:'u'+id(),phone:ph,email:em,name:String(b.name).trim().slice(0,40),salt,pw:hash(pw,salt),bio:'',avatar:'',followers:[]};
+   if(em){u.ev=false;const r=await sendCode(u);if(!r.ok)return send(r.st||502,{error:r.error});db.users.push(u);save();return send(200,{pending:true,email:em})}
+   db.users.push(u);
    const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=31536000`);return send(200,pub(u))}
-  if(p==='/api/login'){const ph=normPh(b.phone),pw=String(b.password||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));const u=db.users.find(x=>x.phone===ph);
-   if(!u||hash(pw,u.salt)!==u.pw)return send(401,{error:'رقم الموبايل أو الباسورد غلط'});
+  if(p==='/api/verify'){const em=String(b.email||'').trim().toLowerCase(),code=String(b.code||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,'');const u=db.users.find(x=>x.ev===false&&x.email===em);
+   if(!u||!u.vc)return send(400,{error:'اطلب كود جديد'});
+   if(Date.now()>u.vc.exp)return send(400,{error:'الكود انتهت صلاحيته، اطلب كود جديد'});
+   if(u.vc.att>=5)return send(429,{error:'محاولات كتير غلط، اطلب كود جديد'});
+   if(hash(code,u.vc.s)!==u.vc.h){u.vc.att++;save();return send(400,{error:'الكود غلط'})}
+   delete u.ev;delete u.vc;const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=31536000`);return send(200,pub(u))}
+  if(p==='/api/resend'){const em=String(b.email||'').trim().toLowerCase();const u=db.users.find(x=>x.ev===false&&x.email===em);
+   if(!u)return send(400,{error:'مفيش تسجيل مستني تفعيل'});
+   if(u.vc&&Date.now()-u.vc.last<60000)return send(429,{error:'استنى دقيقة وبعدين اطلب كود تاني'});
+   const r=await sendCode(u);if(!r.ok)return send(r.st||502,{error:r.error});save();return send(200,{ok:true})}
+  if(p==='/api/login'){const k=String(b.phone||b.login||'').trim(),ph=normPh(k),pw=String(b.password||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+   const u=k.includes('@')?db.users.find(x=>x.email&&x.email===k.toLowerCase()):(ph?db.users.find(x=>x.phone===ph):null);
+   if(!u||hash(pw,u.salt)!==u.pw)return send(401,{error:'رقم الموبايل أو الإيميل أو الباسورد غلط'});
+   if(u.ev===false){const r=await sendCode(u);if(r.ok)save();return send(403,{error:'فعّل الإيميل الأول، بعتنالك كود',needVerify:true,email:u.email})}
    const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=31536000`);return send(200,pub(u))}
   if(p==='/api/logout'){delete db.sessions[tok];save();res.setHeader('set-cookie','tok=;Path=/;Max-Age=0');return send(200,{})}
   if(p==='/api/me')return meU?send(200,pub(meU)):send(401,{});
@@ -73,7 +98,7 @@ load().then(()=>{const mu=db.users.find(x=>x.name==='mohamed Raif');if(mu&&!mu.f
   if(p==='/api/inbox'){const o={};db.msgs.filter(m=>m.from===me||m.to===me).forEach(m=>{const k=m.from===me?m.to:m.from;o[k]=m});const un=db.msgs.filter(m=>m.to===me&&!m.read).length;return send(200,{unread:un,list:Object.entries(o).map(([k,m])=>({user:pub(db.users.find(x=>x.id===k)||{}),last:m.text,ts:m.ts,unread:db.msgs.filter(x=>x.to===me&&x.from===k&&!x.read).length})).sort((a,b)=>b.ts-a.ts)})}
   if(p==='/api/dm'){const w=url.searchParams.get('with');db.msgs.forEach(m=>{if(m.to===me&&m.from===w)m.read=true});save();return send(200,db.msgs.filter(m=>(m.from===me&&m.to===w)||(m.from===w&&m.to===me)).slice(-200))}
   if(p==='/api/send'){const t=String(b.text||'').slice(0,1000).trim();if(!t||!db.users.find(x=>x.id===b.to))return send(400,{});db.msgs.push({id:id(),from:me,to:b.to,text:t,ts:Date.now(),read:false});save();return send(200,{})}
-  if(p==='/api/people'){return send(200,db.users.filter(u=>u.id!==me).map(pub))}
+  if(p==='/api/people'){return send(200,db.users.filter(u=>u.id!==me&&u.ev!==false).map(pub))}
   return send(404,{});
  }
  let f=p.startsWith('/uploads/')?path.join(UP,path.basename(p)):path.join(__dirname,p==='/'?'index.html':(['app.js','style.css','index.html'].includes(path.basename(p))?path.basename(p):'index.html'));
