@@ -41,11 +41,12 @@ const R_TYPES=['like','love','haha','wow','sad','angry'];
 const normP=p=>{if(!Array.isArray(p.reactions))p.reactions=[];if(!Array.isArray(p.likes))p.likes=[];if(!Array.isArray(p.comments))p.comments=[];
  for(const u of p.likes){if(!p.reactions.find(r=>r.uid===u))p.reactions.push({uid:u,t:'like'})}
  p.likes=p.reactions.map(r=>r.uid);return p};
-const canSee=(po,me)=>{if(!po)return false;if(po.uid===me)return true;if(po.privacy!=='friends')return true;const r=rel(me,po.uid);return !!(r&&r.ok)};
+const blocked=(a,b)=>{const A=db.users.find(x=>x.id===a),B=db.users.find(x=>x.id===b);return !!(A&&(A.blocked||[]).includes(b)||B&&(B.blocked||[]).includes(a))};
+const canSee=(po,me)=>{if(!po)return false;if(po.uid===me)return true;if(blocked(me,po.uid))return false;if(po.privacy!=='friends')return true;const r=rel(me,po.uid);return !!(r&&r.ok)};
 const tagsOf=t=>{const m=String(t||'').match(/#([\p{L}\p{N}_]+)/gu);return m?m.map(x=>x.slice(1).toLowerCase()):[]};
 const fview=(u,me)=>{const r=rel(me,u.id);const fl=db.friends.filter(f=>f.ok&&(f.from===u.id||f.to===u.id)).map(f=>db.users.find(x=>x.id===(f.from===u.id?f.to:f.from))).filter(Boolean).map(pub);
  const mf=u.id===me?[]:fl.filter(f=>{const r2=rel(me,f.id);return r2&&r2.ok});
- return {...pub(u),friends:fl,followersList:(u.followers||[]).map(f=>pub(db.users.find(x=>x.id===f)||{name:'؟'})),mutual:mf,pin:u.pin||'',fs:!r?'none':r.ok?'friends':r.from===me?'sent':'received'}};
+ return {...pub(u),friends:fl,blkd:((db.users.find(x=>x.id===me)||{}).blocked||[]).includes(u.id),followersList:(u.followers||[]).map(f=>pub(db.users.find(x=>x.id===f)||{name:'؟'})),mutual:mf,pin:u.pin||'',fs:!r?'none':r.ok?'friends':r.from===me?'sent':'received'}};
 const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp4':'video/mp4','.webm':'video/webm'};
 function body(req){return new Promise(r=>{let b=[],n=0;req.on('data',c=>{n+=c.length;if(n<30e6)b.push(c)});req.on('end',()=>{try{r(JSON.parse(Buffer.concat(b)))}catch{r({})}})})}
 function saveImg(d){const m=/^data:(?:image|video)\/(png|jpeg|webp|gif|mp4|webm|quicktime);base64,(.+)$/.exec(d||'');if(!m)return '';const f=id()+'.'+(m[1]==='jpeg'?'jpg':m[1]==='quicktime'?'mp4':m[1]);fs.writeFileSync(path.join(UP,f),Buffer.from(m[2],'base64'));upImg(f);return '/uploads/'+f}
@@ -160,6 +161,10 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/delete'){const i=db.posts.findIndex(x=>x.id===b.id&&x.uid===me);if(i>=0){db.posts.splice(i,1);save()}return send(200,{})}
   if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=saveImg(b.avatar)||meU.avatar;if(b.cover)meU.cover=saveImg(b.cover)||meU.cover;save();return send(200,pub(meU))}
   if(p==='/api/user'){const q=url.searchParams.get('u')||'';const u=db.users.find(x=>x.username===q||x.id===q);return u?send(200,fview(u,me)):send(404,{error:'مش موجود'})}
+ if(p==='/api/block'){const u=db.users.find(x=>x.id===b.id);if(!u||u.id===me)return send(400,{});meU.blocked=meU.blocked||[];const i=meU.blocked.indexOf(u.id);
+  if(i>=0)meU.blocked.splice(i,1);
+  else{meU.blocked.push(u.id);const r=rel(me,u.id);if(r)db.friends.splice(db.friends.indexOf(r),1);meU.followers=(meU.followers||[]).filter(x=>x!==u.id);u.followers=(u.followers||[]).filter(x=>x!==me)}
+  save();return send(200,{blocked:i<0})}
  if(p==='/api/friend'){const u=db.users.find(x=>x.id===b.id);if(!u||u.id===me)return send(400,{});const r=rel(me,u.id);
  if(!r)db.friends.push({id:id(),from:me,to:u.id,ok:false,ts:Date.now()}),note(u.id,me,'freq','');
  else if(r.ok||r.from===me)db.friends.splice(db.friends.indexOf(r),1);
@@ -181,7 +186,7 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/reactmsg'){const m=db.msgs.find(x=>x.id===b.id);if(!m||(m.from!==me&&m.to!==me))return send(404,{});m.rx=m.rx||{};if(m.rx[me])delete m.rx[me];else m.rx[me]='❤️';save();return send(200,{})}
   if(p==='/api/delmsg'){const i=db.msgs.findIndex(m=>m.id===b.id&&m.from===me);if(i>=0){db.msgs.splice(i,1);save()}return send(200,{})}
   if(p==='/api/send'){const t=String(b.text||'').slice(0,1000).trim();if(!t||!db.users.find(x=>x.id===b.to))return send(400,{});db.msgs.push({id:id(),from:me,to:b.to,text:t,ts:Date.now(),read:false});save();return send(200,{})}
-  if(p==='/api/people'){return send(200,db.users.filter(u=>u.id!==me&&u.ev!==false).map(pub))}
+  if(p==='/api/people'){return send(200,db.users.filter(u=>u.id!==me&&u.ev!==false&&!blocked(me,u.id)).map(pub))}
   return send(404,{});
  }
  let f=p.startsWith('/uploads/')?path.join(UP,path.basename(p)):path.join(__dirname,p==='/'?'index.html':(['app.js','style.css','index.html'].includes(path.basename(p))?path.basename(p):'index.html'));
