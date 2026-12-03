@@ -6,13 +6,25 @@ let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[]};
 if(fs.existsSync(DB)&&!process.env.GH_TOKEN)db=Object.assign(db,JSON.parse(fs.readFileSync(DB)));
 const GH=process.env.GH_TOKEN,REPO=process.env.GH_REPO||'raifmohamed620-aimrd-followers/shella-data';
 const gh=(m,p,b,raw)=>fetch('https://api.github.com/repos/'+REPO+'/contents/'+p,{method:m,headers:{authorization:'Bearer '+GH,'user-agent':'shella','accept':raw?'application/vnd.github.raw':'application/vnd.github+json'},body:b?JSON.stringify(b):undefined});
-let sha=null,busy=false,dirty=false,tmr=null;
-async function load(){if(!GH)return;try{const m=await gh('GET','db.json');if(m.ok){sha=(await m.json()).sha;const r=await gh('GET','db.json',null,true);if(r.ok){db=Object.assign(db,JSON.parse(await r.text()));console.log('loaded db from github',db.users.length,'users')}}else console.log('no remote db yet',m.status)}catch(e){console.log('load failed',e.message)}}
-async function push(){if(!GH)return;if(busy){dirty=true;return}busy=true;dirty=false;
- try{const c=Buffer.from(JSON.stringify(db)).toString('base64');
-  for(let i=0;i<3;i++){const r=await gh('PUT','db.json',{message:'save',content:c,sha:sha||undefined});
+let sha=null,busy=false,dirty=false,tmr=null,loaded=false;
+const ARR=['users','posts','stories','msgs','notifs','friends'];
+function mergeIn(rem){try{for(const k of ARR){const local=Array.isArray(db[k])?db[k]:[],seen=new Set(local.map(x=>x&&x.id));for(const x of (rem[k]||[])){if(x&&x.id&&!seen.has(x.id)){local.push(x);seen.add(x.id)}}db[k]=local}if(rem&&rem.sessions){db.sessions=Object.assign({},rem.sessions,db.sessions||{})}}catch(e){console.log('merge failed',e.message)}}
+async function load(){if(!GH){loaded=true;return}
+ for(let i=0;i<6;i++){try{const m=await gh('GET','db.json');
+  if(m.ok){sha=(await m.json()).sha;const r=await gh('GET','db.json',null,true);
+   if(r.ok){db=Object.assign(db,JSON.parse(await r.text()));console.log('loaded db from github',db.users.length,'users');loaded=true;founderFix();return}}
+  else if(m.status===404){console.log('no remote db yet, starting fresh');loaded=true;return}
+  else console.log('load attempt failed',m.status)}catch(e){console.log('load failed',e.message)}
+  await new Promise(r=>setTimeout(r,2500))}
+ console.log('LOAD GAVE UP - writes disabled, retrying in 30s');setTimeout(load,30000)}
+async function push(){if(!GH||!loaded)return;if(busy){dirty=true;return}busy=true;dirty=false;
+ try{for(let i=0;i<4;i++){const c=Buffer.from(JSON.stringify(db)).toString('base64');
+   const r=await gh('PUT','db.json',{message:'save',content:c,sha:sha||undefined});
    if(r.ok){sha=(await r.json()).content.sha;break}
-   if(r.status===409||r.status===422){const m=await gh('GET','db.json');if(m.ok)sha=(await m.json()).sha;else sha=null}else break}
+   if(r.status===409||r.status===422){const m=await gh('GET','db.json');
+    if(m.ok){sha=(await m.json()).sha;const raw=await gh('GET','db.json',null,true);
+     if(raw.ok){mergeIn(JSON.parse(await raw.text()));fs.writeFileSync(DB,JSON.stringify(db));console.log('merged remote before retry',db.users.length,'users')}}else sha=null}
+   else{console.log('push status',r.status);break}}
  }catch(e){console.log('push failed',e.message)}
  busy=false;if(dirty)setTimeout(push,2000)}
 const save=()=>{fs.writeFileSync(DB,JSON.stringify(db));if(GH){clearTimeout(tmr);tmr=setTimeout(push,3000)}};
@@ -38,7 +50,15 @@ async function sendCode(u){if(u.vc&&Date.now()-u.vc.last<60000)return {ok:true};
  catch(e){console.log('mail error',e.message);return {ok:false,st:502,error:'مقدرناش نبعت الكود دلوقتي، جرّب كمان شوية'}}
  u.vc={h:hash(code,sl),s:sl,exp:Date.now()+600000,att:0,last:Date.now()};return {ok:true}}
 const view=(p,me)=>{const u=db.users.find(x=>x.id===p.uid)||{};return{id:p.id,text:p.text,image:p.image,ts:p.ts,likes:p.likes.length,liked:p.likes.includes(me),author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
-load().then(()=>{const mu=db.users.find(x=>x.name==='mohamed Raif');if(mu&&!mu.fc){mu.fc=10000;mu.bio='مؤسس تطبيق شلة';save()}}).then(()=>http.createServer(async(req,res)=>{
+function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';
+ const isF=u=>/^mohamed\s*raif$/i.test(String(u.name||'').trim())||String(u.phone||'')==='01017693768';
+ const list=db.users.filter(isF);if(!list.length)return;
+ let ch=false;for(const u of list){if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}}
+ const f=list[0],WELCOME='أنا صاحب تطبيق شلة. أهلاً بيكم في أول مجتمع مصري بنبنيه سوا 🤝';
+ const hasPost=db.posts.some(p=>p&&p.uid===f.id&&String(p.text||'').indexOf('أنا صاحب تطبيق شلة')>=0);
+ if(!hasPost){db.posts.unshift({id:id(),uid:f.id,text:WELCOME,image:'',ts:Date.now(),likes:[],comments:[]});ch=true;console.log('founder welcome post added')}
+ if(ch){save();console.log('founder profile fixed',list.length)}return ch}catch(e){console.log('founderFix failed',e.message)}}
+load().then(()=>http.createServer(async(req,res)=>{
  const send=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
  const url=new URL(req.url,'http://x');const p=url.pathname;
  const tok=(/tok=(\w+)/.exec(req.headers.cookie||'')||[])[1];const me=db.sessions[tok];const meU=db.users.find(u=>u.id===me);
