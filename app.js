@@ -1,15 +1,21 @@
 const $=s=>document.querySelector(s),app=$('#app');let me=null,mode='login';
-const api=async(p,b)=>{const r=await fetch('/api/'+p,b===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'حصل خطأ');return j};
+const api=async(p,b)=>{const r=await fetch('/api/'+p,b===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'حصل خطأ');if(j.needVerify)e.nv=j.email;throw e}return j};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ago=t=>{const m=(Date.now()-t)/6e4;return m<1?'دلوقتي':m<60?`من ${Math.floor(m)} دقيقة`:m<1440?`من ${Math.floor(m/60)} ساعة`:`من ${Math.floor(m/1440)} يوم`};
 const av=(u,big)=>`<div class="av ${big?'big':''}" onclick="go('${u.username}')">${u.avatar?`<img src="${u.avatar}">`:esc((u.name||'?')[0])}</div>`;
 const fileData=f=>new Promise(r=>{const x=new FileReader();x.onload=()=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1200/i.width),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.82))};i.src=x.result};x.readAsDataURL(f)});
 async function init(){try{me=await api('me')}catch{me=null}me?go():authView()}
 function authView(err=''){const s=mode==='signup';app.innerHTML=`<div class="auth card"><h1>شلّة</h1><p>اتجمّع مع شلّتك 🎉</p>
-${s?'<input id="n" type="text" placeholder="اسمك">':''}<input id="u" type="tel" inputmode="numeric" placeholder="رقم الموبايل" dir="ltr"><input id="p" type="password" placeholder="الباسورد" dir="ltr">
+${s?'<input id="n" type="text" placeholder="اسمك">':''}${s?'<input id="e" type="email" placeholder="الإيميل (اختياري لو كتبت رقم الموبايل)" dir="ltr">':''}<input id="u" type="${s?'tel':'text'}" inputmode="${s?'numeric':'text'}" placeholder="${s?'رقم الموبايل (اختياري لو كتبت إيميل)':'رقم الموبايل أو الإيميل'}" dir="ltr"><input id="p" type="password" placeholder="الباسورد" dir="ltr">
 <div class="err">${err}</div><button class="btn" style="width:100%" onclick="auth()">${s?'سجّل حساب':'دخول'}</button>
 <p><a onclick="mode='${s?'login':'signup'}';authView()">${s?'عندي حساب':'مفيش حساب؟ سجّل'}</a></p></div>`}
-async function auth(){try{me=await api(mode,{name:$('#n')?.value,phone:$('#u').value,password:$('#p').value});go()}catch(e){authView(e.message)}}
+function codeView(em,err='',info=''){app.innerHTML=`<div class="auth card"><h1>شلّة</h1><p>بعتنا كود من ٦ أرقام على<br><b dir="ltr">${esc(em)}</b></p>
+<input id="cd" type="tel" inputmode="numeric" maxlength="6" placeholder="الكود" dir="ltr"><div class="err">${err}</div><div class="sub">${info}</div>
+<button class="btn" style="width:100%" onclick="verify('${esc(em)}')">تفعيل</button>
+<p><a onclick="resend('${esc(em)}')">ابعت الكود تاني</a> · <a onclick="mode='login';authView()">رجوع</a></p></div>`}
+async function verify(em){try{me=await api('verify',{email:em,code:$('#cd').value});go()}catch(e){codeView(em,e.message)}}
+async function resend(em){try{await api('resend',{email:em});codeView(em,'','اتبعت كود جديد ✓')}catch(e){codeView(em,e.message)}}
+async function auth(){try{const r=await api(mode,{name:$('#n')?.value,email:$('#e')?.value,phone:$('#u').value,password:$('#p').value});if(r.pending)return codeView(r.email);me=r;go()}catch(e){e.nv?codeView(e.nv):authView(e.message)}}
 function shell(inner){app.innerHTML=`<header><h1 onclick="go()">شلّة</h1><nav><button onclick="go()">🏠</button><button onclick="inbox()">💬<i id="b1"></i></button><button onclick="notifs()">🔔<i id="b2"></i></button><button onclick="go('${me.username}')">👤</button><button onclick="logout()">خروج</button></nav></header><main>${inner}</main>`}
 async function logout(){await api('logout',{});me=null;mode='login';authView()}
 let img='';
@@ -58,3 +64,4 @@ async function chat(id){clearInterval(polls);const pp=(await api('people')).find
  const load=async()=>{if(!$('#msgs'))return clearInterval(polls);const l=await api('dm?with='+id);$('#msgs').innerHTML=l.map(m=>`<div class="m ${m.from===me.id?'me':''}">${esc(m.text)}</div>`).join('');$('#msgs').scrollTop=1e9};
  await load();polls=setInterval(load,3000)}
 async function sendM(id){const t=$('#mt').value;if(!t.trim())return;$('#mt').value='';await api('send',{to:id,text:t});chat(id)}
+
