@@ -56,7 +56,13 @@ async function sendCode(u){if(u.vc&&Date.now()-u.vc.last<60000)return {ok:true};
  catch(e){console.log('mail error',e.message);return {ok:false,st:502,error:'مقدرناش نبعت الكود دلوقتي، جرّب كمان شوية'}}
  u.vc={h:hash(code,sl),s:sl,exp:Date.now()+600000,att:0,last:Date.now()};return {ok:true}}
 const view=(p,me)=>{normP(p);const u=db.users.find(x=>x.id===p.uid)||{};const rc={};for(const r of p.reactions)rc[r.t]=(rc[r.t]||0)+1;
- return{id:p.id,text:p.text,image:p.image,ts:p.ts,edited:!!p.edited,privacy:p.privacy||'public',likes:p.likes.length,liked:p.likes.includes(me),reactions:{total:p.reactions.length,counts:rc,mine:(p.reactions.find(r=>r.uid===me)||{}).t||null},author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
+ const imgs=p.images&&p.images.length?p.images:(p.image?[p.image]:[]);
+ let sh=null;
+ if(p.shared){const sp=db.posts.find(x=>x.id===p.shared);
+  if(sp&&canSee(sp,me)){normP(sp);const su=db.users.find(x=>x.id===sp.uid)||{};
+   sh={id:sp.id,text:sp.text,ts:sp.ts,images:sp.images&&sp.images.length?sp.images:(sp.image?[sp.image]:[]),author:pub(su)}}
+  else sh={gone:true}}
+ return{id:p.id,text:p.text,image:p.image,images:imgs,ts:p.ts,edited:!!p.edited,privacy:p.privacy||'public',shared:sh,shares:db.posts.filter(x=>x.shared===p.id).length,likes:p.likes.length,liked:p.likes.includes(me),reactions:{total:p.reactions.length,counts:rc,mine:(p.reactions.find(r=>r.uid===me)||{}).t||null},author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
 function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';
  const isF=u=>/^mohamed\s*raif$/i.test(String(u.name||'').trim())||String(u.phone||'')==='01017693768';
  const list=db.users.filter(isF);if(!list.length)return;
@@ -108,8 +114,20 @@ load().then(()=>http.createServer(async(req,res)=>{
   meU.last=Date.now();
   if(p==='/api/feed'){const u=url.searchParams.get('user');let l=db.posts.filter(x=>canSee(x,me));if(u)l=l.filter(x=>x.uid===u);return send(200,[...l].reverse().slice(0,100).map(x=>view(x,me)))}
   if(p==='/api/postview'){const po=db.posts.find(x=>x.id===url.searchParams.get('id'));return po&&canSee(po,me)?send(200,view(po,me)):send(404,{error:'البوست مش موجود أو مش متاح ليك'})}
-  if(p==='/api/post'){const text=String(b.text||'').slice(0,2000).trim(),image=saveImg(b.image);if(!text&&!image)return send(400,{error:'اكتب حاجة أو حط صورة'});
-   const po={id:id(),uid:me,text,image,ts:Date.now(),likes:[],comments:[],reactions:[],privacy:b.privacy==='friends'?'friends':'public'};db.posts.push(po);save();return send(200,view(po,me))}
+  if(p==='/api/post'){const text=String(b.text||'').slice(0,2000).trim();
+   let images=[];if(Array.isArray(b.images))images=b.images.slice(0,4).map(saveImg).filter(Boolean);
+   let image=images[0]||'';if(!image)image=saveImg(b.image);
+   if(!text&&!image)return send(400,{error:'اكتب حاجة أو حط صورة'});
+   if(!images.length&&image)images=[image];
+   const po={id:id(),uid:me,text,image,images,ts:Date.now(),likes:[],comments:[],reactions:[],privacy:b.privacy==='friends'?'friends':'public'};db.posts.push(po);save();return send(200,view(po,me))}
+  if(p==='/api/share'){const po=db.posts.find(x=>x.id===b.id);if(!po||!canSee(po,me))return send(404,{});
+   if((po.privacy||'public')!=='public')return send(400,{error:'البوست ده مش عام، مينفعش يتشارك'});
+   const t=String(b.text||'').slice(0,500).trim();
+   const np={id:id(),uid:me,text:t,image:'',images:[],ts:Date.now(),likes:[],comments:[],reactions:[],privacy:'public',shared:po.shared||po.id};
+   db.posts.push(np);note(po.uid,me,'share',po.id);save();return send(200,view(np,me))}
+  if(p==='/api/likecomment'){const po=db.posts.find(x=>x.id===b.id);if(!po||!canSee(po,me))return send(404,{});
+   const c=po.comments.find(x=>x.id===b.cid);if(!c)return send(404,{});
+   if(!Array.isArray(c.likes))c.likes=[];const i=c.likes.indexOf(me);i<0?c.likes.push(me):c.likes.splice(i,1);if(i<0)note(c.uid,me,'clike',po.id);save();return send(200,view(po,me))}
   if(p==='/api/like'||p==='/api/react'){const po=db.posts.find(x=>x.id===b.id);if(!po||!canSee(po,me))return send(404,{});normP(po);
    let t=p==='/api/like'?'tap':String(b.type||'tap');const i=po.reactions.findIndex(r=>r.uid===me),had=i>=0?po.reactions[i].t:null;
    if(t==='tap'){if(i>=0)po.reactions.splice(i,1);else{po.reactions.push({uid:me,t:'like'});note(po.uid,me,'like',po.id,'like')}}
