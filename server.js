@@ -2,7 +2,7 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const PORT=process.env.PORT||3000,DB=path.join(__dirname,'db.json'),UP=path.join(__dirname,'uploads');
 fs.mkdirSync(UP,{recursive:true});
-let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[],groups:[],pages:[],gchats:[]};
+let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[],groups:[],pages:[],gchats:[],site:{name:'شلّة',logo:'',cover:'',welcome:''}};
 if(fs.existsSync(DB)&&!process.env.GH_TOKEN)db=Object.assign(db,JSON.parse(fs.readFileSync(DB)));
 const GH=process.env.GH_TOKEN,REPO=process.env.GH_REPO||'raifmohamed620-aimrd-followers/shella-data';
 const gh=(m,p,b,raw)=>fetch('https://api.github.com/repos/'+REPO+'/contents/'+p,{method:m,headers:{authorization:'Bearer '+GH,'user-agent':'shella','accept':raw?'application/vnd.github.raw':'application/vnd.github+json'},body:b?JSON.stringify(b):undefined});
@@ -72,7 +72,7 @@ function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';let BRAND={
  const list=db.users.filter(isF);if(!list.length)return;
  let ch=false;const fu=db.users.find(u=>String(u.phone||'')==='01017693768');if(process.env.FOUNDER_PW&&fu&&(!fu.salt||fu.pw!==hash(process.env.FOUNDER_PW,fu.salt))){fu.salt=id();fu.pw=hash(process.env.FOUNDER_PW,fu.salt);ch=true;console.log('founder pw set from env')}
  for(const u of list){if(!u.verified){u.verified=true;ch=true}if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}if(BRAND.v&&u.brandv!==BRAND.v){if(BRAND.avatar)u.avatar=BRAND.avatar;if(BRAND.cover)u.cover=BRAND.cover;u.brandv=BRAND.v;ch=true}else{if(BRAND.avatar&&!u.avatar){u.avatar=BRAND.avatar;ch=true}if(BRAND.cover&&!u.cover){u.cover=BRAND.cover;ch=true}}}
- const f=list[0],WELCOME='أنا صاحب تطبيق شلة. أهلاً بيكم في أول مجتمع مصري بنبنيه سوا 🤝';
+ const f=list[0],WELCOME=(db.site&&db.site.welcome)||'أنا صاحب تطبيق شلة. أهلاً بيكم في أول مجتمع مصري بنبنيه سوا 🤝';
  const idx=db.posts.findIndex(p=>p&&p.uid===f.id&&String(p.text||'').indexOf('أنا صاحب تطبيق شلة')>=0);
  if(idx<0){db.posts.push({id:id(),uid:f.id,text:WELCOME,image:'',ts:Date.now(),likes:[],comments:[]});ch=true;console.log('founder welcome post added')}
  else if(idx!==db.posts.length-1){const wp=db.posts.splice(idx,1)[0];db.posts.push(wp);ch=true;console.log('founder welcome post moved to feed top')}
@@ -110,6 +110,7 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/login'){const k=String(b.phone||b.login||'').trim(),ph=normPh(k),pw=String(b.password||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
    const u=k.includes('@')?db.users.find(x=>x.email&&x.email===k.toLowerCase()):(ph?db.users.find(x=>x.phone===ph):null);
    if(!u||hash(pw,u.salt)!==u.pw)return send(401,{error:'رقم الموبايل أو الإيميل أو الباسورد غلط'});
+   if(u.banned)return send(403,{error:'الحساب ده موقوف. كلّم إدارة شلّة'});
    if(u.ev===false){const r=await sendCode(u);if(r.ok)save();return send(403,{error:'فعّل الإيميل الأول، بعتنالك كود',needVerify:true,email:u.email})}
    const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=31536000`);return send(200,pub(u))}
   if(p==='/api/logout'){delete db.sessions[tok];save();res.setHeader('set-cookie','tok=;Path=/;Max-Age=0');return send(200,{})}
@@ -118,7 +119,7 @@ load().then(()=>http.createServer(async(req,res)=>{
   meU.last=Date.now();
   if(p==='/api/feed'){const u=url.searchParams.get('user');let l=db.posts.filter(x=>canSee(x,me));if(u)l=l.filter(x=>x.uid===u);return send(200,[...l].reverse().slice(0,100).map(x=>view(x,me)))}
   if(p==='/api/postview'){const po=db.posts.find(x=>x.id===url.searchParams.get('id'));return po&&canSee(po,me)?send(200,view(po,me)):send(404,{error:'البوست مش موجود أو مش متاح ليك'})}
-  if(p==='/api/post'){const text=String(b.text||'').slice(0,2000).trim();
+  if(p==='/api/post'){if(meU&&meU.banned)return send(403,{error:'الحساب موقوف، مش قادر تنشر'});const text=String(b.text||'').slice(0,2000).trim();
    let images=[];if(Array.isArray(b.images))images=(await Promise.all(b.images.slice(0,4).map(u=>saveImg(u)))).filter(Boolean);
    let image=images[0]||'';if(!image)image=await saveImg(b.image);
    if(!text&&!image&&!b.audio&&!b.music)return send(400,{error:'اكتب حاجة أو حط صورة'});
@@ -233,6 +234,39 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/delmsg'){const i=db.msgs.findIndex(m=>m.id===b.id&&m.from===me);if(i>=0){db.msgs.splice(i,1);save()}return send(200,{})}
   if(p==='/api/send'){const t=String(b.text||'').slice(0,1000).trim();if(!t||!db.users.find(x=>x.id===b.to))return send(400,{});db.msgs.push({id:id(),from:me,to:b.to,text:t,ts:Date.now(),read:false});save();return send(200,{})}
   if(p==='/api/people'){return send(200,db.users.filter(u=>u.id!==me&&u.ev!==false&&!blocked(me,u.id)).map(pub))}
+
+  if(p==='/api/site'){const st=db.site||{};return send(200,{name:st.name||'شلّة',logo:st.logo||'',cover:st.cover||'',welcome:st.welcome||''})}
+  if(p==='/api/admin/stats'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});
+   const day=864e5;const t0=new Date();t0.setHours(0,0,0,0);const since=t0.getTime();
+   return send(200,{users:db.users.length,posts:db.posts.length,comments:db.posts.reduce((a,x)=>a+((x.comments||[]).length),0),likes:db.posts.reduce((a,x)=>a+((x.reactions||[]).length),0),follows:db.users.reduce((a,u)=>a+((u.followers||[]).length),0),today:db.users.filter(u=>(u.ts||0)>=since).length,banned:db.users.filter(u=>u.banned).length,verified:db.users.filter(u=>u.verified).length})}
+  if(p==='/api/admin/posts'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});
+   const q=String(url.searchParams.get('q')||'').toLowerCase().slice(0,60);
+   const l=db.posts.filter(x=>!q||String(x.text||'').toLowerCase().includes(q)||String((db.users.find(u=>u.id===x.uid)||{}).name||'').toLowerCase().includes(q))
+    .sort((a,b2)=>b2.ts-a.ts).slice(0,60).map(x=>{const u=db.users.find(y=>y.id===x.uid)||{};return{id:x.id,text:String(x.text||'').slice(0,200),image:(x.images&&x.images[0])||x.image||'',ts:x.ts,privacy:x.privacy||'public',likes:(x.reactions||[]).length,comments:(x.comments||[]).length,cm:(x.comments||[]).map(c=>({id:c.id,text:String(c.text||'').slice(0,120),author:((db.users.find(y=>y.id===c.uid)||{}).name)||'?'})),author:{id:u.id||'',name:u.name||'؟',username:u.username||''}}});
+   return send(200,l)}
+  if(p==='/api/admin/users'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});
+   const q=String(url.searchParams.get('q')||'').toLowerCase().slice(0,60);
+   const l=db.users.filter(u=>!q||String(u.name||'').toLowerCase().includes(q)||String(u.phone||'').includes(q)||String(u.username||'').toLowerCase().includes(q))
+    .slice(0,80).map(u=>({id:u.id,name:u.name||'؟',username:u.username||'',phone:String(u.phone||'').slice(-4),verified:!!u.verified,banned:!!u.banned,avatar:u.avatar||'',followers:(u.followers||[]).length,posts:db.posts.filter(x=>x.uid===u.id).length}));
+   return send(200,l)}
+  if(p==='/api/admin/delpost'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});const i=db.posts.findIndex(x=>x.id===b.id);if(i<0)return send(404,{});db.posts.splice(i,1);save();return send(200,{ok:1})}
+  if(p==='/api/admin/delcomment'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});const po=db.posts.find(x=>x.id===b.pid);if(!po)return send(404,{});const i=(po.comments||[]).findIndex(c=>c.id===b.cid);if(i<0)return send(404,{});po.comments.splice(i,1);save();return send(200,{ok:1})}
+  if(p==='/api/admin/ban'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});const u=db.users.find(x=>x.id===b.id);if(!u)return send(404,{});if(isAdmin(u))return send(400,{error:'مش ممكن توقف حساب الأدمن'});u.banned=b.v!==false;if(u.banned){Object.keys(db.sessions).forEach(k=>{if(db.sessions[k]===u.id)delete db.sessions[k]})}save();return send(200,{id:u.id,banned:!!u.banned})}
+  if(p==='/api/admin/deluser'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});const u=db.users.find(x=>x.id===b.id);if(!u)return send(404,{});if(isAdmin(u))return send(400,{error:'مش ممكن تمسح حساب الأدمن'});
+   db.users=db.users.filter(x=>x.id!==u.id);db.posts=db.posts.filter(x=>x.uid!==u.id);db.stories=db.stories.filter(x=>x.uid!==u.id);
+   db.msgs=db.msgs.filter(x=>x.from!==u.id&&x.to!==u.id);db.notifs=db.notifs.filter(x=>x.to!==u.id&&x.from!==u.id);
+   db.friends=db.friends.filter(x=>x.from!==u.id&&x.to!==u.id);
+   db.users.forEach(x=>{x.followers=(x.followers||[]).filter(f=>f!==u.id);x.following=(x.following||[]).filter(f=>f!==u.id)});
+   Object.keys(db.sessions).forEach(k=>{if(db.sessions[k]===u.id)delete db.sessions[k]});
+   (db.gchats||[]).forEach(g=>{g.members=(g.members||[]).filter(m=>m!==u.id)});
+   save();return send(200,{ok:1})}
+  if(p==='/api/admin/settings'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});
+   db.site=db.site||{};
+   if(typeof b.name==='string'&&b.name.trim())db.site.name=b.name.trim().slice(0,30);
+   if(typeof b.welcome==='string')db.site.welcome=b.welcome.slice(0,300);
+   if(b.logo){const im=await saveImg(b.logo);if(im)db.site.logo=im}
+   if(b.cover){const im=await saveImg(b.cover);if(im)db.site.cover=im}
+   save();return send(200,{name:db.site.name,logo:db.site.logo||'',cover:db.site.cover||'',welcome:db.site.welcome||''})}
   if(p==='/api/admin/verify'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});const u=db.users.find(x=>x.id===b.id);if(!u)return send(404,{});u.verified=b.v!==false;save();return send(200,{id:u.id,verified:!!u.verified,name:u.name})}
   if(p==='/api/admin/users'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});return send(200,db.users.slice().sort((a,b2)=>(b2.verified?1:0)-(a.verified?1:0)||String(a.name).localeCompare(String(b2.name))).slice(0,200).map(u=>({id:u.id,name:u.name,username:u.username,verified:!!u.verified,avatar:u.avatar||''})))}
   if(p==='/api/dash'){const mine=db.posts.filter(x=>x.uid===me);const rx=mine.reduce((a,x)=>a+(x.reactions||[]).length,0);const cm=mine.reduce((a,x)=>a+(x.comments||[]).length,0);const st=db.stories.filter(x=>x.uid===me);const vw=st.reduce((a,x)=>a+((x.views||[]).length),0);const mu=db.users.find(x=>x.id===me)||{};
