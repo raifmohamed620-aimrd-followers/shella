@@ -232,4 +232,4 @@ body.ds .post-img,body.ds .imgs,body.ds .pgrid,body.ds .cimg{display:none!import
 .sval{font-size:22px;font-weight:800;margin-top:2px}
 body.light .bcard,body.light .scard{background:#f4f0fb}
 
-.vbadge{color:#1d9bf0;font-weight:800;font-size:12px;vertical-align:middle}
+.vbadge{display:inline-flex;align-items:center;vertical-align:-0.15em;margin-inline-start:4px;line-height:0}.vbadge svg{width:1em;height:1em;display:block}
