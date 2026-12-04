@@ -2,12 +2,12 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const PORT=process.env.PORT||3000,DB=path.join(__dirname,'db.json'),UP=path.join(__dirname,'uploads');
 fs.mkdirSync(UP,{recursive:true});
-let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[],groups:[]};
+let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[],groups:[],pages:[]};
 if(fs.existsSync(DB)&&!process.env.GH_TOKEN)db=Object.assign(db,JSON.parse(fs.readFileSync(DB)));
 const GH=process.env.GH_TOKEN,REPO=process.env.GH_REPO||'raifmohamed620-aimrd-followers/shella-data';
 const gh=(m,p,b,raw)=>fetch('https://api.github.com/repos/'+REPO+'/contents/'+p,{method:m,headers:{authorization:'Bearer '+GH,'user-agent':'shella','accept':raw?'application/vnd.github.raw':'application/vnd.github+json'},body:b?JSON.stringify(b):undefined});
 let sha=null,busy=false,dirty=false,tmr=null,loaded=false;
-const ARR=['users','posts','stories','msgs','notifs','friends','groups'];
+const ARR=['users','posts','stories','msgs','notifs','friends','groups','pages'];
 function mergeIn(rem){try{for(const k of ARR){const local=Array.isArray(db[k])?db[k]:[],seen=new Set(local.map(x=>x&&x.id));for(const x of (rem[k]||[])){if(x&&x.id&&!seen.has(x.id)){local.push(x);seen.add(x.id)}}db[k]=local}if(rem&&rem.sessions){db.sessions=Object.assign({},rem.sessions,db.sessions||{})}}catch(e){console.log('merge failed',e.message)}}
 async function load(){if(!GH){loaded=true;return}
  for(let i=0;i<6;i++){try{const m=await gh('GET','db.json');
@@ -159,7 +159,7 @@ load().then(()=>http.createServer(async(req,res)=>{
     .map(u=>({u,mut:my.filter(x=>{const r=rel(x,u.id);return r&&r.ok}).length}))
     .sort((a,b2)=>b2.mut-a.mut).slice(0,10).map(x=>({...pub(x.u),mutual:x.mut})))}
   if(p==='/api/delete'){const i=db.posts.findIndex(x=>x.id===b.id&&x.uid===me);if(i>=0){db.posts.splice(i,1);save()}return send(200,{})}
-  if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=saveImg(b.avatar)||meU.avatar;if(b.cover)meU.cover=saveImg(b.cover)||meU.cover;save();return send(200,pub(meU))}
+  if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=saveImg(b.avatar)||meU.avatar;if(b.cover)meU.cover=saveImg(b.cover)||meU.cover;if(b.bday)meU.bday=String(b.bday).slice(0,5);save();return send(200,pub(meU))}
   if(p==='/api/user'){const q=url.searchParams.get('u')||'';const u=db.users.find(x=>x.username===q||x.id===q);return u?send(200,fview(u,me)):send(404,{error:'مش موجود'})}
  if(p==='/api/block'){const u=db.users.find(x=>x.id===b.id);if(!u||u.id===me)return send(400,{});meU.blocked=meU.blocked||[];const i=meU.blocked.indexOf(u.id);
   if(i>=0)meU.blocked.splice(i,1);
@@ -190,6 +190,19 @@ load().then(()=>http.createServer(async(req,res)=>{
    return send(200,{group:{id:g.id,name:g.name,desc:g.desc||'',members:(g.members||[]).length,mine:(g.members||[]).includes(me),owner:g.owner===me},posts:db.posts.filter(x=>x.gid===g.id).reverse().slice(0,50).map(x=>view(x,me))})}
   if(p==='/api/grouppost'){const g=(db.groups||[]).find(x=>x.id===b.id);if(!g||!(g.members||[]).includes(me))return send(400,{});const text=String(b.text||'').slice(0,2000).trim();if(!text)return send(400,{error:'اكتب حاجة'});
    const po={id:id(),uid:me,text,image:'',images:[],ts:Date.now(),likes:[],comments:[],reactions:[],privacy:'public',gid:g.id};db.posts.push(po);save();return send(200,view(po,me))}
+  if(p==='/api/pages'){return send(200,(db.pages||[]).map(g=>({id:g.id,name:g.name,desc:g.desc||'',likes:(g.likes||[]).length,mine:(g.likes||[]).includes(me),owner:g.owner===me})))}
+  if(p==='/api/page'){if(b.action==='like'){const g=(db.pages||[]).find(x=>x.id===b.id);if(!g)return send(404,{});g.likes=g.likes||[];const i=g.likes.indexOf(me);i<0?g.likes.push(me):g.likes.splice(i,1);save();return send(200,{liked:i<0,likes:g.likes.length})}
+   const n=String(b.name||'').trim().slice(0,60);if(!n)return send(400,{error:'اكتب اسم الصفحة'});
+   const g={id:id(),name:n,desc:String(b.desc||'').slice(0,200),owner:me,likes:[me],ts:Date.now()};db.pages.push(g);save();return send(200,{id:g.id})}
+  if(p==='/api/pagefeed'){const g=(db.pages||[]).find(x=>x.id===url.searchParams.get('id'));if(!g)return send(404,{});
+   return send(200,{page:{id:g.id,name:g.name,desc:g.desc||'',likes:(g.likes||[]).length,mine:(g.likes||[]).includes(me),owner:g.owner===me},posts:db.posts.filter(x=>x.pid===g.id).reverse().slice(0,50).map(x=>view(x,me))})}
+  if(p==='/api/pagepost'){const g=(db.pages||[]).find(x=>x.id===b.id);if(!g||g.owner!==me)return send(400,{});const text=String(b.text||'').slice(0,2000).trim();if(!text)return send(400,{error:'اكتب حاجة'});
+   const po={id:id(),uid:me,text,image:'',images:[],ts:Date.now(),likes:[],comments:[],reactions:[],privacy:'public',pid:g.id};db.posts.push(po);save();return send(200,view(po,me))}
+  if(p==='/api/birthdays'){const fl=db.friends.filter(f=>f.ok&&(f.from===me||f.to===me)).map(f=>f.from===me?f.to:f.from);
+   const d=new Date(),m=d.getMonth()+1,day=d.getDate();
+   const list=db.users.filter(u=>fl.includes(u.id)&&u.bday&&Number(String(u.bday).slice(0,2))===m).map(u=>({...pub(u),bday:u.bday,day:Number(String(u.bday).slice(3,5))}))
+    .sort((a,b2)=>a.day-b2.day).map(u=>({...u,today:u.day===day}));
+   return send(200,{month:m,today:list.filter(u=>u.today),list,mine:meU.bday||''})}
   if(p==='/api/stories'){const m={};db.stories.filter(x=>Date.now()-x.ts<864e5).forEach(x=>(m[x.uid]=m[x.uid]||[]).push(x));return send(200,Object.entries(m).map(([u,l])=>({author:pub(db.users.find(x=>x.id===u)),items:l.map(x=>({id:x.id,uid:x.uid,image:x.image,text:x.text,ts:x.ts,vc:(x.views||[]).length,viewers:x.uid===me?(x.views||[]).map(v=>pub(db.users.find(z=>z.id===v)||{name:'؟'})):[]}))}))) }
   if(p==='/api/notifs'){const l=db.notifs.filter(n=>n.to===me).reverse().slice(0,50).map(n=>{const r=n.type==='freq'?rel(me,n.from):null;return {...n,pending:!!(r&&!r.ok&&r.to===me),author:pub(db.users.find(x=>x.id===n.from)||{})}});const un=l.filter(n=>!n.read).length;const pend=db.friends.filter(f=>!f.ok&&f.to===me).length;if(url.searchParams.get('read')){db.notifs.forEach(n=>{if(n.to===me)n.read=true});save()}return send(200,{unread:Math.max(un,pend),pending:pend,list:l})}
   if(p==='/api/inbox'){const o={};db.msgs.filter(m=>m.from===me||m.to===me).forEach(m=>{const k=m.from===me?m.to:m.from;o[k]=m});const un=db.msgs.filter(m=>m.to===me&&!m.read).length;return send(200,{unread:un,list:Object.entries(o).map(([k,m])=>({user:pub(db.users.find(x=>x.id===k)||{}),last:m.text,ts:m.ts,unread:db.msgs.filter(x=>x.to===me&&x.from===k&&!x.read).length})).sort((a,b)=>b.ts-a.ts)})}
