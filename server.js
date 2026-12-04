@@ -64,7 +64,7 @@ const view=(p,me)=>{normP(p);const u=db.users.find(x=>x.id===p.uid)||{};const rc
   if(sp&&canSee(sp,me)){normP(sp);const su=db.users.find(x=>x.id===sp.uid)||{};
    sh={id:sp.id,text:sp.text,ts:sp.ts,images:sp.images&&sp.images.length?sp.images:(sp.image?[sp.image]:[]),author:pub(su)}}
   else sh={gone:true}}
- return{id:p.id,text:p.text,image:p.image,images:imgs,ts:p.ts,edited:!!p.edited,privacy:p.privacy||'public',bg:p.bg||'',shared:sh,shares:db.posts.filter(x=>x.shared===p.id).length,saved:(((db.users.find(x=>x.id===me)||{}).saved)||[]).includes(p.id),likes:p.likes.length,liked:p.likes.includes(me),reactions:{total:p.reactions.length,counts:rc,mine:(p.reactions.find(r=>r.uid===me)||{}).t||null,rlist:p.reactions.map(r=>({t:r.t,author:pub(db.users.find(x=>x.id===r.uid)||{})}))},author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
+ return{id:p.id,text:p.text,image:p.image,images:imgs,ts:p.ts,edited:!!p.edited,privacy:p.privacy||'public',bg:p.bg||'',music:p.music||'',shared:sh,shares:db.posts.filter(x=>x.shared===p.id).length,saved:(((db.users.find(x=>x.id===me)||{}).saved)||[]).includes(p.id),likes:p.likes.length,liked:p.likes.includes(me),reactions:{total:p.reactions.length,counts:rc,mine:(p.reactions.find(r=>r.uid===me)||{}).t||null,rlist:p.reactions.map(r=>({t:r.t,author:pub(db.users.find(x=>x.id===r.uid)||{})}))},author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
 function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';
  const isF=u=>/^mohamed\s*raif$/i.test(String(u.name||'').trim())||String(u.phone||'')==='01017693768';
  const list=db.users.filter(isF);if(!list.length)return;
@@ -121,7 +121,7 @@ load().then(()=>http.createServer(async(req,res)=>{
    let image=images[0]||'';if(!image)image=saveImg(b.image);
    if(!text&&!image)return send(400,{error:'اكتب حاجة أو حط صورة'});
    if(!images.length&&image)images=[image];
-   const BG=['','sunset','purple','pink','red','black','magenta','white'];const po={id:id(),uid:me,text,image,images,bg:BG.includes(b.bg)?b.bg:'',ts:Date.now(),likes:[],comments:[],reactions:[],privacy:b.privacy==='friends'?'friends':'public'};db.posts.push(po);save();return send(200,view(po,me))}
+   const BG=['','sunset','purple','pink','red','black','magenta','white'];const po={id:id(),uid:me,text,image,images,bg:BG.includes(b.bg)?b.bg:'',music:String(b.music||'').slice(0,80),ts:Date.now(),likes:[],comments:[],reactions:[],privacy:b.privacy==='friends'?'friends':'public'};db.posts.push(po);save();return send(200,view(po,me))}
   if(p==='/api/share'){const po=db.posts.find(x=>x.id===b.id);if(!po||!canSee(po,me))return send(404,{});
    if((po.privacy||'public')!=='public')return send(400,{error:'البوست ده مش عام، مينفعش يتشارك'});
    const t=String(b.text||'').slice(0,500).trim();
