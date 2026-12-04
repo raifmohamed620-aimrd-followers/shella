@@ -35,7 +35,7 @@ process.on('SIGTERM',flush);process.on('SIGINT',flush);
 const id=()=>crypto.randomBytes(6).toString('hex');
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const normPh=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,'');
-const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',fc:u.fc||0,avatar:u.avatar||'',cover:u.cover||'',followers:u.followers||[],online:Date.now()-(u.last||0)<12e4,last:u.last||0});
+const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',fc:u.fc||0,avatar:u.avatar||'',cover:u.cover||'',followers:u.followers||[],online:Date.now()-(u.last||0)<12e4,last:u.last||0,recvMsg:u.recvMsg!==false});
 const rel=(x,y)=>db.friends.find(f=>(f.from===x&&f.to===y)||(f.from===y&&f.to===x));
 const R_TYPES=['like','love','haha','wow','sad','angry'];
 const normP=p=>{if(!Array.isArray(p.reactions))p.reactions=[];if(!Array.isArray(p.likes))p.likes=[];if(!Array.isArray(p.comments))p.comments=[];
@@ -47,9 +47,10 @@ const tagsOf=t=>{const m=String(t||'').match(/#([\p{L}\p{N}_]+)/gu);return m?m.m
 const fview=(u,me)=>{const r=rel(me,u.id);const fl=db.friends.filter(f=>f.ok&&(f.from===u.id||f.to===u.id)).map(f=>db.users.find(x=>x.id===(f.from===u.id?f.to:f.from))).filter(Boolean).map(pub);
  const mf=u.id===me?[]:fl.filter(f=>{const r2=rel(me,f.id);return r2&&r2.ok});
  return {...pub(u),friends:fl,blkd:((db.users.find(x=>x.id===me)||{}).blocked||[]).includes(u.id),followersList:(u.followers||[]).map(f=>pub(db.users.find(x=>x.id===f)||{name:'؟'})),mutual:mf,pin:u.pin||'',fs:!r?'none':r.ok?'friends':r.from===me?'sent':'received'}};
-const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp4':'video/mp4','.webm':'video/webm'};
+const AUDIO={'t1':'https://incompetech.com/music/royalty-free/mp3-royaltyfree/Desert%20City.mp3','t2':'https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mystery%20Bazaar.mp3','t3':'https://incompetech.com/music/royalty-free/mp3-royaltyfree/Tabuk.mp3','t4':'https://incompetech.com/music/royalty-free/mp3-royaltyfree/Desert%20of%20Lost%20Souls.mp3','t5':'https://incompetech.com/music/royalty-free/mp3-royaltyfree/Curse%20of%20the%20Scarab.mp3','t6':'https://archive.org/download/turkish-instrumental-music/oriental-world-128321.mp3','t7':'https://archive.org/download/turkish-instrumental-music/journey-to-the-middle-east-267316.mp3','t8':'https://archive.org/download/turkish-instrumental-music/maqam-reflections-340297.mp3','t9':'https://archive.org/download/turkish-instrumental-music/desert-spirit-beautiful-ethnic-inspirational-382434.mp3'};
+const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp4':'video/mp4','.webm':'video/webm','.mp3':'audio/mpeg','.wav':'audio/wav','.m4a':'audio/mp4','.aac':'audio/aac','.ogg':'audio/ogg'};
 function body(req){return new Promise(r=>{let b=[],n=0;req.on('data',c=>{n+=c.length;if(n<30e6)b.push(c)});req.on('end',()=>{try{r(JSON.parse(Buffer.concat(b)))}catch{r({})}})})}
-function saveImg(d){const m=/^data:(?:image|video)\/(png|jpeg|webp|gif|mp4|webm|quicktime);base64,(.+)$/.exec(d||'');if(!m)return '';const f=id()+'.'+(m[1]==='jpeg'?'jpg':m[1]==='quicktime'?'mp4':m[1]);fs.writeFileSync(path.join(UP,f),Buffer.from(m[2],'base64'));upImg(f);return '/uploads/'+f}
+async function saveImg(d){const m=/^data:(?:image|video|audio)\/(png|jpeg|webp|gif|mp4|webm|quicktime|mpeg|mp3|wav|x-wav|m4a|aac|ogg);base64,(.+)$/.exec(d||'');if(!m)return '';const ex={jpeg:'jpg',quicktime:'mp4',mpeg:'mp3','x-wav':'wav'}[m[1]]||m[1];const f=id()+'.'+ex;fs.writeFileSync(path.join(UP,f),Buffer.from(m[2],'base64'));await upImg(f);return '/uploads/'+f}
 const note=(to,from,type,ref,rx)=>{if(to!==from)db.notifs.push({id:id(),to,from,type,ref,rx,ts:Date.now(),read:false})};
 async function sendCode(u){if(u.vc&&Date.now()-u.vc.last<60000)return {ok:true};
  const code=String(crypto.randomInt(100000,1000000)),sl=id();
@@ -64,7 +65,7 @@ const view=(p,me)=>{normP(p);const u=db.users.find(x=>x.id===p.uid)||{};const rc
   if(sp&&canSee(sp,me)){normP(sp);const su=db.users.find(x=>x.id===sp.uid)||{};
    sh={id:sp.id,text:sp.text,ts:sp.ts,images:sp.images&&sp.images.length?sp.images:(sp.image?[sp.image]:[]),author:pub(su)}}
   else sh={gone:true}}
- return{id:p.id,text:p.text,image:p.image,images:imgs,ts:p.ts,edited:!!p.edited,privacy:p.privacy||'public',bg:p.bg||'',music:p.music||'',shared:sh,shares:db.posts.filter(x=>x.shared===p.id).length,saved:(((db.users.find(x=>x.id===me)||{}).saved)||[]).includes(p.id),likes:p.likes.length,liked:p.likes.includes(me),reactions:{total:p.reactions.length,counts:rc,mine:(p.reactions.find(r=>r.uid===me)||{}).t||null,rlist:p.reactions.map(r=>({t:r.t,author:pub(db.users.find(x=>x.id===r.uid)||{})}))},author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
+ return{id:p.id,text:p.text,image:p.image,images:imgs,ts:p.ts,edited:!!p.edited,privacy:p.privacy||'public',bg:p.bg||'',music:p.music||'',location:p.location||'',event:p.event||null,live:!!p.live,shared:sh,shares:db.posts.filter(x=>x.shared===p.id).length,saved:(((db.users.find(x=>x.id===me)||{}).saved)||[]).includes(p.id),likes:p.likes.length,liked:p.likes.includes(me),reactions:{total:p.reactions.length,counts:rc,mine:(p.reactions.find(r=>r.uid===me)||{}).t||null,rlist:p.reactions.map(r=>({t:r.t,author:pub(db.users.find(x=>x.id===r.uid)||{})}))},author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
 function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';
  const isF=u=>/^mohamed\s*raif$/i.test(String(u.name||'').trim())||String(u.phone||'')==='01017693768';
  const list=db.users.filter(isF);if(!list.length)return;
@@ -117,11 +118,11 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/feed'){const u=url.searchParams.get('user');let l=db.posts.filter(x=>canSee(x,me));if(u)l=l.filter(x=>x.uid===u);return send(200,[...l].reverse().slice(0,100).map(x=>view(x,me)))}
   if(p==='/api/postview'){const po=db.posts.find(x=>x.id===url.searchParams.get('id'));return po&&canSee(po,me)?send(200,view(po,me)):send(404,{error:'البوست مش موجود أو مش متاح ليك'})}
   if(p==='/api/post'){const text=String(b.text||'').slice(0,2000).trim();
-   let images=[];if(Array.isArray(b.images))images=b.images.slice(0,4).map(saveImg).filter(Boolean);
-   let image=images[0]||'';if(!image)image=saveImg(b.image);
-   if(!text&&!image)return send(400,{error:'اكتب حاجة أو حط صورة'});
+   let images=[];if(Array.isArray(b.images))images=(await Promise.all(b.images.slice(0,4).map(u=>saveImg(u)))).filter(Boolean);
+   let image=images[0]||'';if(!image)image=await saveImg(b.image);
+   if(!text&&!image&&!b.audio&&!b.music)return send(400,{error:'اكتب حاجة أو حط صورة'});
    if(!images.length&&image)images=[image];
-   const BG=['','sunset','purple','pink','red','black','magenta','white'];const po={id:id(),uid:me,text,image,images,bg:BG.includes(b.bg)?b.bg:'',music:String(b.music||'').slice(0,80),ts:Date.now(),likes:[],comments:[],reactions:[],privacy:b.privacy==='friends'?'friends':'public'};db.posts.push(po);save();return send(200,view(po,me))}
+   const BG=['','sunset','purple','pink','red','black','magenta','white'];let musicV=String(b.music||'').slice(0,80);if(b.music&&typeof b.music==='object'&&b.music.u)musicV={n:String(b.music.n||'أغنية').slice(0,60),u:String(b.music.u).slice(0,200)};if(b.audio){const au=await saveImg(b.audio);if(au)musicV={n:String(b.audioName||'أغنية من جهازي').slice(0,60),u:au}}const po={id:id(),uid:me,text,image,images,bg:BG.includes(b.bg)?b.bg:'',music:musicV,location:String(b.location||'').slice(0,80),event:(b.event&&b.event.t?{t:String(b.event.t).slice(0,80),d:String(b.event.d||'').slice(0,20),p:String(b.event.p||'').slice(0,80)}:null),live:!!b.live,ts:Date.now(),likes:[],comments:[],reactions:[],privacy:b.privacy==='friends'?'friends':'public'};db.posts.push(po);save();return send(200,view(po,me))}
   if(p==='/api/share'){const po=db.posts.find(x=>x.id===b.id);if(!po||!canSee(po,me))return send(404,{});
    if((po.privacy||'public')!=='public')return send(400,{error:'البوست ده مش عام، مينفعش يتشارك'});
    const t=String(b.text||'').slice(0,500).trim();
@@ -159,7 +160,7 @@ load().then(()=>http.createServer(async(req,res)=>{
     .map(u=>({u,mut:my.filter(x=>{const r=rel(x,u.id);return r&&r.ok}).length}))
     .sort((a,b2)=>b2.mut-a.mut).slice(0,10).map(x=>({...pub(x.u),mutual:x.mut})))}
   if(p==='/api/delete'){const i=db.posts.findIndex(x=>x.id===b.id&&x.uid===me);if(i>=0){db.posts.splice(i,1);save()}return send(200,{})}
-  if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=saveImg(b.avatar)||meU.avatar;if(b.cover)meU.cover=saveImg(b.cover)||meU.cover;if(b.bday)meU.bday=String(b.bday).slice(0,5);save();return send(200,pub(meU))}
+  if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=await saveImg(b.avatar)||meU.avatar;if(b.cover)meU.cover=await saveImg(b.cover)||meU.cover;if(b.bday)meU.bday=String(b.bday).slice(0,5);if(typeof b.recvMsg==='boolean')meU.recvMsg=b.recvMsg;save();return send(200,pub(meU))}
   if(p==='/api/user'){const q=url.searchParams.get('u')||'';const u=db.users.find(x=>x.username===q||x.id===q);return u?send(200,fview(u,me)):send(404,{error:'مش موجود'})}
  if(p==='/api/block'){const u=db.users.find(x=>x.id===b.id);if(!u||u.id===me)return send(400,{});meU.blocked=meU.blocked||[];const i=meU.blocked.indexOf(u.id);
   if(i>=0)meU.blocked.splice(i,1);
@@ -175,7 +176,7 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/follow'){const u=db.users.find(x=>x.id===b.id);if(!u||u.id===me)return send(400,{});u.followers=u.followers||[];const i=u.followers.indexOf(me);i<0?u.followers.push(me):u.followers.splice(i,1);if(i<0)note(u.id,me,'follow','');save();return send(200,pub(u))}
   if(p==='/api/pin'){const po=db.posts.find(x=>x.id===b.id);if(!po||po.uid!==me)return send(400,{});meU.pin=meU.pin===po.id?null:po.id;save();return send(200,{pin:meU.pin})}
   if(p==='/api/storyview'){const st=db.stories.find(x=>x.id===b.id);if(!st)return send(404,{});if(st.uid!==me){st.views=st.views||[];if(!st.views.includes(me)){st.views.push(me);save()}}return send(200,{})}
-  if(p==='/api/story'){const im=saveImg(b.image);if(!im)return send(400,{error:'اختار صورة'});db.stories.push({id:id(),uid:me,image:im,text:String(b.text||'').slice(0,100),ts:Date.now()});save();return send(200,{})}
+  if(p==='/api/story'){const im=await saveImg(b.image);if(!im)return send(400,{error:'اختار صورة'});db.stories.push({id:id(),uid:me,image:im,text:String(b.text||'').slice(0,100),ts:Date.now()});save();return send(200,{})}
   if(p==='/api/memories'){const my=db.posts.filter(x=>x.uid===me).sort((a,b2)=>a.ts-b2.ts);const d=new Date();
    const sameDay=t=>{const x=new Date(t);return x.getMonth()===d.getMonth()&&x.getDate()===d.getDate()&&x.getFullYear()<d.getFullYear()};
    const today=my.filter(x=>sameDay(x.ts)).slice(-6).reverse().map(x=>({...view(x,me),years:d.getFullYear()-new Date(x.ts).getFullYear()}));
@@ -216,6 +217,10 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/people'){return send(200,db.users.filter(u=>u.id!==me&&u.ev!==false&&!blocked(me,u.id)).map(pub))}
   return send(404,{});
  }
+ if(p.startsWith('/audio/')){const k=path.basename(p).replace(/\.mp3$/,'');const src=AUDIO[k];if(!src){res.writeHead(404);return res.end()}
+  const af=path.join(UP,'a_'+k+'.mp3');
+  if(!fs.existsSync(af)){try{const r=await fetch(src);if(!r.ok){res.writeHead(502);return res.end()}fs.writeFileSync(af,Buffer.from(await r.arrayBuffer()))}catch(e){res.writeHead(502);return res.end()}}
+  res.writeHead(200,{'content-type':'audio/mpeg'});return fs.createReadStream(af).pipe(res)}
  let f=p.startsWith('/uploads/')?path.join(UP,path.basename(p)):path.join(__dirname,p==='/'?'index.html':(['app.js','style.css','index.html'].includes(path.basename(p))?path.basename(p):'index.html'));
  if(p.startsWith('/uploads/')&&!fs.existsSync(f)&&!(await getImg(path.basename(p)))){res.writeHead(404);return res.end()}
  if(!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(__dirname,'index.html');
