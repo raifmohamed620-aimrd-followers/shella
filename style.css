@@ -156,3 +156,12 @@ header.hd2{display:block;padding:0}
 .pbg-white{background:#fff;color:#111}
 /* batch 16: music on posts */
 .musc{margin-top:6px;font-size:13px;background:#2a1f45;border-radius:10px;padding:6px 10px;color:#d8c5ff;display:inline-block}
+/* batch 16b: composer as modal + mini bar */
+.cvov{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:60;display:none;align-items:flex-start;justify-content:center;padding:44px 10px 20px;overflow-y:auto}
+.cvcard{width:100%;max-width:540px}
+.cmini{display:flex;align-items:center;gap:10px;cursor:text;padding:10px 14px}
+.cmini .cph{color:#b9b9c9;font-size:15px}
+.cmini .cav3{width:38px;height:38px}
+.cx{background:#2a1f45;border:0;color:#d8c5ff;width:32px;height:32px;border-radius:50%;font-size:15px;cursor:pointer;flex:none}
+.cbgs{scrollbar-width:none;padding-inline-start:2px}
+.cbgs::-webkit-scrollbar{display:none}
