@@ -279,3 +279,18 @@ body.light .admcm{background:#f4f0fb}
 #tst.on{opacity:1;transform:translateX(50%) translateY(0)}
 
 .slogo{height:30px;max-width:120px;object-fit:contain;vertical-align:middle;display:inline-block}
+
+.bkbox{background:#150f24;border-radius:12px;padding:12px;border:1px solid #2c2540}
+body.light .bkbox{background:#f4f0fb;border-color:#e5e0f0}
+
+.chart{margin:6px 0 2px}
+.chwrap{display:flex;gap:6px;align-items:flex-end;justify-content:space-between;padding:6px 0}
+.chcol{flex:1;text-align:center}
+.chbars{display:flex;gap:2px;align-items:flex-end;justify-content:center;height:68px}
+.chbars i{width:9px;background:#a855f7;border-radius:3px 3px 0 0;display:block}
+.chbars i.p{background:#1877f2}
+.chcol b{display:block;font-size:10px;color:#a9a3bd;margin-top:3px}
+.chcol span{display:block;font-size:10px;color:#8b85a0}
+.chleg{display:flex;gap:14px;font-size:11px;color:#a9a3bd;padding:2px 0 6px}
+.chleg i{display:inline-block;width:9px;height:9px;background:#a855f7;border-radius:2px;margin-left:4px}
+.chleg i.p{background:#1877f2}
