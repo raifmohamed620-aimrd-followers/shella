@@ -67,11 +67,11 @@ const view=(p,me)=>{normP(p);const u=db.users.find(x=>x.id===p.uid)||{};const rc
    sh={id:sp.id,text:sp.text,ts:sp.ts,images:sp.images&&sp.images.length?sp.images:(sp.image?[sp.image]:[]),author:pub(su)}}
   else sh={gone:true}}
  return{id:p.id,text:p.text,image:p.image,images:imgs,ts:p.ts,edited:!!p.edited,privacy:p.privacy||'public',bg:p.bg||'',music:p.music||'',location:p.location||'',event:p.event||null,live:!!p.live,shared:sh,shares:db.posts.filter(x=>x.shared===p.id).length,saved:(((db.users.find(x=>x.id===me)||{}).saved)||[]).includes(p.id),likes:p.likes.length,liked:p.likes.includes(me),reactions:{total:p.reactions.length,counts:rc,mine:(p.reactions.find(r=>r.uid===me)||{}).t||null,rlist:p.reactions.map(r=>({t:r.t,author:pub(db.users.find(x=>x.id===r.uid)||{})}))},author:pub(u),comments:p.comments.map(c=>({...c,author:pub(db.users.find(x=>x.id===c.uid)||{})}))}};
-function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';
+function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';let BRAND={};try{BRAND=require('./brandimg.json')}catch(e){}
  const isF=u=>/^mohamed\s*raif$/i.test(String(u.name||'').trim())||String(u.phone||'')==='01017693768';
  const list=db.users.filter(isF);if(!list.length)return;
  let ch=false;const fu=db.users.find(u=>String(u.phone||'')==='01017693768');if(process.env.FOUNDER_PW&&fu&&(!fu.salt||fu.pw!==hash(process.env.FOUNDER_PW,fu.salt))){fu.salt=id();fu.pw=hash(process.env.FOUNDER_PW,fu.salt);ch=true;console.log('founder pw set from env')}
- for(const u of list){if(!u.verified){u.verified=true;ch=true}if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}}
+ for(const u of list){if(!u.verified){u.verified=true;ch=true}if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}if(BRAND.avatar&&!u.avatar){u.avatar=BRAND.avatar;ch=true}if(BRAND.cover&&!u.cover){u.cover=BRAND.cover;ch=true}}
  const f=list[0],WELCOME='أنا صاحب تطبيق شلة. أهلاً بيكم في أول مجتمع مصري بنبنيه سوا 🤝';
  const idx=db.posts.findIndex(p=>p&&p.uid===f.id&&String(p.text||'').indexOf('أنا صاحب تطبيق شلة')>=0);
  if(idx<0){db.posts.push({id:id(),uid:f.id,text:WELCOME,image:'',ts:Date.now(),likes:[],comments:[]});ch=true;console.log('founder welcome post added')}
