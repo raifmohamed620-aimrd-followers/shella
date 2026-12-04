@@ -35,7 +35,8 @@ process.on('SIGTERM',flush);process.on('SIGINT',flush);
 const id=()=>crypto.randomBytes(6).toString('hex');
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const normPh=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,'');
-const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',fc:u.fc||0,avatar:u.avatar||'',cover:u.cover||'',followers:u.followers||[],online:Date.now()-(u.last||0)<12e4,last:u.last||0,recvMsg:u.recvMsg!==false});
+const isAdmin=u=>!!u&&(String(u.phone||'')==='01017693768'||/^mohamed\s*raif$/i.test(String(u.name||'').trim()));
+const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',fc:u.fc||0,avatar:u.avatar||'',cover:u.cover||'',followers:u.followers||[],online:Date.now()-(u.last||0)<12e4,last:u.last||0,recvMsg:u.recvMsg!==false,verified:!!u.verified});
 const rel=(x,y)=>db.friends.find(f=>(f.from===x&&f.to===y)||(f.from===y&&f.to===x));
 const R_TYPES=['like','love','haha','wow','sad','angry'];
 const normP=p=>{if(!Array.isArray(p.reactions))p.reactions=[];if(!Array.isArray(p.likes))p.likes=[];if(!Array.isArray(p.comments))p.comments=[];
@@ -70,7 +71,7 @@ function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';
  const isF=u=>/^mohamed\s*raif$/i.test(String(u.name||'').trim())||String(u.phone||'')==='01017693768';
  const list=db.users.filter(isF);if(!list.length)return;
  let ch=false;const fu=db.users.find(u=>String(u.phone||'')==='01017693768');if(process.env.FOUNDER_PW&&fu&&(!fu.salt||fu.pw!==hash(process.env.FOUNDER_PW,fu.salt))){fu.salt=id();fu.pw=hash(process.env.FOUNDER_PW,fu.salt);ch=true;console.log('founder pw set from env')}
- for(const u of list){if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}}
+ for(const u of list){if(!u.verified){u.verified=true;ch=true}if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}}
  const f=list[0],WELCOME='أنا صاحب تطبيق شلة. أهلاً بيكم في أول مجتمع مصري بنبنيه سوا 🤝';
  const idx=db.posts.findIndex(p=>p&&p.uid===f.id&&String(p.text||'').indexOf('أنا صاحب تطبيق شلة')>=0);
  if(idx<0){db.posts.push({id:id(),uid:f.id,text:WELCOME,image:'',ts:Date.now(),likes:[],comments:[]});ch=true;console.log('founder welcome post added')}
@@ -112,7 +113,7 @@ load().then(()=>http.createServer(async(req,res)=>{
    if(u.ev===false){const r=await sendCode(u);if(r.ok)save();return send(403,{error:'فعّل الإيميل الأول، بعتنالك كود',needVerify:true,email:u.email})}
    const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=31536000`);return send(200,pub(u))}
   if(p==='/api/logout'){delete db.sessions[tok];save();res.setHeader('set-cookie','tok=;Path=/;Max-Age=0');return send(200,{})}
-  if(p==='/api/me')return meU?send(200,pub(meU)):send(401,{});
+  if(p==='/api/me')return meU?send(200,Object.assign(pub(meU),{admin:isAdmin(meU)})):send(401,{});
   if(!meU)return send(401,{error:'سجل دخول الأول'});
   meU.last=Date.now();
   if(p==='/api/feed'){const u=url.searchParams.get('user');let l=db.posts.filter(x=>canSee(x,me));if(u)l=l.filter(x=>x.uid===u);return send(200,[...l].reverse().slice(0,100).map(x=>view(x,me)))}
@@ -215,6 +216,25 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/delmsg'){const i=db.msgs.findIndex(m=>m.id===b.id&&m.from===me);if(i>=0){db.msgs.splice(i,1);save()}return send(200,{})}
   if(p==='/api/send'){const t=String(b.text||'').slice(0,1000).trim();if(!t||!db.users.find(x=>x.id===b.to))return send(400,{});db.msgs.push({id:id(),from:me,to:b.to,text:t,ts:Date.now(),read:false});save();return send(200,{})}
   if(p==='/api/people'){return send(200,db.users.filter(u=>u.id!==me&&u.ev!==false&&!blocked(me,u.id)).map(pub))}
+  if(p==='/api/admin/verify'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});const u=db.users.find(x=>x.id===b.id);if(!u)return send(404,{});u.verified=b.v!==false;save();return send(200,{id:u.id,verified:!!u.verified,name:u.name})}
+  if(p==='/api/admin/users'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});return send(200,db.users.slice().sort((a,b2)=>(b2.verified?1:0)-(a.verified?1:0)||String(a.name).localeCompare(String(b2.name))).slice(0,200).map(u=>({id:u.id,name:u.name,username:u.username,verified:!!u.verified,avatar:u.avatar||''})))}
+  if(p==='/api/dash'){const mine=db.posts.filter(x=>x.uid===me);const rx=mine.reduce((a,x)=>a+(x.reactions||[]).length,0);const cm=mine.reduce((a,x)=>a+(x.comments||[]).length,0);const st=db.stories.filter(x=>x.uid===me);const vw=st.reduce((a,x)=>a+((x.views||[]).length),0);const mu=db.users.find(x=>x.id===me)||{};
+   return send(200,{posts:mine.length,reactions:rx,comments:cm,friends:db.friends.filter(f=>f.ok&&(f.from===me||f.to===me)).length,followers:(mu.followers||[]).length,stories:st.length,storyViews:vw,totalUsers:db.users.length,totalPosts:db.posts.length,groups:(db.groups||[]).length,pages:(db.pages||[]).length})}
+  if(p==='/api/badges'){const week=Date.now()-7*864e5;const wp=db.posts.filter(x=>x.ts>=week);
+   const score={};for(const po of wp){const v=(po.reactions||[]).length+(po.comments||[]).length;score[po.uid]=(score[po.uid]||0)+v}
+   const top=Object.entries(score).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([u,v])=>({user:pub(db.users.find(x=>x.id===u)||{}),n:v}));
+   const cnt={};wp.forEach(po=>cnt[po.uid]=(cnt[po.uid]||0)+1);
+   const posters=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([u,v])=>({user:pub(db.users.find(x=>x.id===u)||{}),n:v}));
+   const mineAll=db.posts.filter(x=>x.uid===me);const rx=mineAll.reduce((a,x)=>a+(x.reactions||[]).length,0);const fr=db.friends.filter(f=>f.ok&&(f.from===me||f.to===me)).length;
+   const b=[];const rank=top.findIndex(t=>t.user.id===me);
+   if(rank===0)b.push({i:'👑',t:'نجم الأسبوع',d:'الناس بتتفاعل معاك أكتر من أي حد الأسبوع ده'});
+   else if(rank>0&&rank<3)b.push({i:'🥈',t:'تاني الأسبوع',d:'من أكتر ٣ بيتفاعلوا'});
+   if(mineAll.length>=10)b.push({i:'✍️',t:'كاتب نشيط',d:mineAll.length+' بوست'});
+   if(rx>=50)b.push({i:'🔥',t:'متفاعل',d:rx+' تفاعل على بوستاتك'});
+   if(fr>=10)b.push({i:'🤝',t:'صاحب شلة',d:fr+' صديق'});
+   if(db.users.findIndex(x=>x.id===me)<100)b.push({i:'🚀',t:'من أول 100',d:'من أول الناس اللي دخلوا شلة'});
+   if(!b.length)b.push({i:'🌱',t:'البداية',d:'انشر بوستات وتفاعل عشان تاخد مواجز'});
+   return send(200,{top,posters,mine:b})}
   return send(404,{});
  }
  if(p.startsWith('/audio/')){const k=path.basename(p).replace(/\.mp3$/,'');const src=AUDIO[k];if(!src){res.writeHead(404);return res.end()}
