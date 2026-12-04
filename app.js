@@ -260,7 +260,7 @@ async function createGroup(){const n=$('#gn').value.trim();const m=Object.keys(w
 async function gchatView(gid){clearInterval(polls);
  shell(`<div class="card"><div class="row" id="ghead"></div><div id="gmsgs" class="msgs"></div><div class="row"><input type="text" id="gmt" placeholder="اكتب رسالة..." onkeydown="if(event.key==='Enter')gSend('${gid}')"><button class="btn" onclick="gSend('${gid}')">إرسال</button></div></div>`);
  const load=async()=>{if(!$('#gmsgs'))return clearInterval(polls);let r;try{r=await api('gdm?g='+gid)}catch(e){return}const g0=r.group;
-  $('#ghead').innerHTML=`${g0.image?`<img class="av" src="${g0.image}">`:`<div class="av">👥</div>`}<div style="flex:1"><b>${esc(g0.name)}</b><div class="sub">${g0.members.length} عضو</div></div><button class="btn light" onclick="gMembers('${gid}')">➕ إضافة</button>`;
+  $('#ghead').innerHTML=`<label class="gavw" title="غيّر صورة المجموعة">${g0.image?`<img class="av" src="${g0.image}">`:`<div class="av">👥</div>`}<span class="gcam">📷</span><input type="file" accept="image/*" hidden onchange="setGImg('${gid}',this)"></label><div style="flex:1"><b>${esc(g0.name)}</b><div class="sub">${g0.members.length} عضو</div></div><button class="btn light" onclick="gRename('${gid}')">✏️</button><button class="btn light" onclick="gMembers('${gid}')">➕ إضافة</button>`;
   $('#gmsgs').innerHTML=(r.list||[]).map(m=>`<div class="m ${m.from===me.id?'me':''}">${m.from===me.id?'':`<b style="display:block;font-size:11px;opacity:.75">${esc(m.fromUser.name)}</b>`}${esc(m.text)}</div>`).join('')||'<div class="sub">ابدأ الكلام 👋</div>';
   $('#gmsgs').scrollTop=1e9};
  await load();polls=setInterval(load,3000)}
@@ -318,3 +318,6 @@ async function pushAsk(){const r=await pushSetup();alert(r==='granted'?'الإش
 
 async function setCover(i){if(!i.files||!i.files[0])return;try{me=await api('profile',{cover:await fileData(i.files[0])});go(me.username)}catch(e){alert(e.message)}}
 async function setAvatar(i){if(!i.files||!i.files[0])return;try{me=await api('profile',{avatar:await fileData(i.files[0])});go(me.username)}catch(e){alert(e.message)}}
+
+async function setGImg(gid,i){if(!i.files||!i.files[0])return;try{await api('gname',{g:gid,image:await fileData(i.files[0])});gchatView(gid)}catch(e){alert(e.message)}}
+async function gRename(gid){const n=prompt('اسم المجموعة الجديد');if(!n||!n.trim())return;try{await api('gname',{g:gid,name:n.trim()});gchatView(gid)}catch(e){alert(e.message)}}
