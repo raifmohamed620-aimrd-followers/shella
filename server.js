@@ -258,6 +258,7 @@ load().then(()=>http.createServer(async(req,res)=>{
   const af=path.join(UP,'a_'+k+'.mp3');
   if(!fs.existsSync(af)){try{const r=await fetch(src);if(!r.ok){res.writeHead(502);return res.end()}fs.writeFileSync(af,Buffer.from(await r.arrayBuffer()))}catch(e){res.writeHead(502);return res.end()}}
   res.writeHead(200,{'content-type':'audio/mpeg'});return fs.createReadStream(af).pipe(res)}
+  if(p==='/og.jpg'||p==='/preview.jpg'){try{const B=require('./brandimg.json');const b=Buffer.from(String(B.og||'').split(',')[1]||'','base64');if(!b.length)throw 0;res.writeHead(200,{'content-type':'image/jpeg','cache-control':'public, max-age=86400'});return res.end(b)}catch(e){res.writeHead(404);return res.end()}}
  let f=p.startsWith('/uploads/')?path.join(UP,path.basename(p)):path.join(__dirname,p==='/'?'index.html':(['app.js','style.css','index.html','sw.js'].includes(path.basename(p))?path.basename(p):'index.html'));
  if(p.startsWith('/uploads/')&&!fs.existsSync(f)&&!(await getImg(path.basename(p)))){res.writeHead(404);return res.end()}
  if(!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(__dirname,'index.html');
