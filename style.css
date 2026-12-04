@@ -277,3 +277,5 @@ body.light .admcm{background:#f4f0fb}
 .admcm a{color:#ff6b6b;font-size:12px;cursor:pointer}
 #tst{position:fixed;bottom:80px;right:50%;transform:translateX(50%) translateY(20px);background:#1877f2;color:#fff;padding:10px 18px;border-radius:22px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;z-index:9999;box-shadow:0 6px 20px rgba(0,0,0,.35)}
 #tst.on{opacity:1;transform:translateX(50%) translateY(0)}
+
+.slogo{height:30px;max-width:120px;object-fit:contain;vertical-align:middle;display:inline-block}
