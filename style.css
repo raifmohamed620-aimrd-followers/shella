@@ -105,3 +105,14 @@ input[type=tel]{width:100%;border-radius:12px}
 .fq{background:linear-gradient(135deg,#2a1146,#3a1a5e)}
 .fq .nt{border-bottom:1px solid #2c2540;padding:8px 0}
 .fq .nt:last-child{border-bottom:0}
+/* batch 13: two-row Facebook header + reels + groups */
+header.hd2{display:block;padding:0}
+.hrow1{display:flex;align-items:center;justify-content:space-between;padding:8px 12px}
+.hrow1 h1{margin:0;font-size:22px;cursor:pointer}
+.h1acts{display:flex;gap:8px}
+.hrow2{display:flex;justify-content:space-around;align-items:center;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.18)}
+.hrow2 button{background:transparent;border:0;font-size:20px;padding:6px 14px;border-radius:10px;cursor:pointer;position:relative;color:inherit}
+.hrow2 button:active{background:rgba(255,255,255,.12)}
+.hd2 .h1acts button{background:rgba(0,0,0,.18);border:0;color:#fff;font-size:18px;width:36px;height:36px;border-radius:50%;cursor:pointer}
+.reel{max-width:520px;margin:0 auto 12px}
+.rvid{width:100%;max-height:70vh;border-radius:12px;background:#000;display:block;margin:8px 0}
