@@ -2,12 +2,12 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const PORT=process.env.PORT||3000,DB=path.join(__dirname,'db.json'),UP=path.join(__dirname,'uploads');
 fs.mkdirSync(UP,{recursive:true});
-let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[],groups:[],pages:[]};
+let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[],groups:[],pages:[],gchats:[]};
 if(fs.existsSync(DB)&&!process.env.GH_TOKEN)db=Object.assign(db,JSON.parse(fs.readFileSync(DB)));
 const GH=process.env.GH_TOKEN,REPO=process.env.GH_REPO||'raifmohamed620-aimrd-followers/shella-data';
 const gh=(m,p,b,raw)=>fetch('https://api.github.com/repos/'+REPO+'/contents/'+p,{method:m,headers:{authorization:'Bearer '+GH,'user-agent':'shella','accept':raw?'application/vnd.github.raw':'application/vnd.github+json'},body:b?JSON.stringify(b):undefined});
 let sha=null,busy=false,dirty=false,tmr=null,loaded=false;
-const ARR=['users','posts','stories','msgs','notifs','friends','groups','pages'];
+const ARR=['users','posts','stories','msgs','notifs','friends','groups','pages','gchats'];
 function mergeIn(rem){try{for(const k of ARR){const local=Array.isArray(db[k])?db[k]:[],seen=new Set(local.map(x=>x&&x.id));for(const x of (rem[k]||[])){if(x&&x.id&&!seen.has(x.id)){local.push(x);seen.add(x.id)}}db[k]=local}if(rem&&rem.sessions){db.sessions=Object.assign({},rem.sessions,db.sessions||{})}}catch(e){console.log('merge failed',e.message)}}
 async function load(){if(!GH){loaded=true;return}
  for(let i=0;i<6;i++){try{const m=await gh('GET','db.json');
@@ -155,6 +155,23 @@ load().then(()=>http.createServer(async(req,res)=>{
    return send(200,{users,posts})}
   if(p==='/api/hashtag'){const t=String(url.searchParams.get('tag')||'').replace(/^#/,'').toLowerCase().slice(0,60);
    return send(200,db.posts.filter(po=>canSee(po,me)&&tagsOf(po.text).includes(t)).reverse().slice(0,100).map(x=>view(x,me)))}
+
+  if(p==='/api/gchat'){const nm2=String(b.name||'').slice(0,50).trim();if(!nm2)return send(400,{error:'اكتب اسم المجموعة'});
+   const mem=[...new Set([me,...(Array.isArray(b.members)?b.members:[]).filter(x=>db.users.find(u=>u.id===x))])];
+   const im=b.image?await saveImg(b.image):'';
+   const g={id:id(),name:nm2,image:im,members:mem,owner:me,ts:Date.now()};db.gchats.push(g);save();return send(200,{id:g.id})}
+  if(p==='/api/gchats'){const l=db.gchats.filter(g=>g.members.includes(me)).map(g=>{const ms=db.msgs.filter(m=>m.gid===g.id);const last=ms[ms.length-1]||null;return{id:g.id,name:g.name,image:g.image||'',count:g.members.length,last:last?{text:last.text,ts:last.ts,from:last.from}:null,unread:ms.filter(m=>m.from!==me&&!(m.seen||[]).includes(me)).length}}).sort((a,b2)=>(b2.last?b2.last.ts:0)-(a.last?a.last.ts:0));return send(200,l)}
+  if(p==='/api/gdm'){const gid=url.searchParams.get('g');const g=db.gchats.find(x=>x.id===gid);if(!g||!g.members.includes(me))return send(404,{});
+   db.msgs.filter(m=>m.gid===gid).forEach(m=>{m.seen=m.seen||[];if(!m.seen.includes(me))m.seen.push(me)});save();
+   return send(200,{group:{id:g.id,name:g.name,image:g.image||'',owner:g.owner,members:g.members.map(x=>pub(db.users.find(u=>u.id===x)||{}))},list:db.msgs.filter(m=>m.gid===gid).slice(-200).map(m=>({...m,fromUser:pub(db.users.find(u=>u.id===m.from)||{})}))})}
+  if(p==='/api/gsend'){const g=db.gchats.find(x=>x.id===b.g);const t=String(b.text||'').slice(0,1000).trim();if(!g||!g.members.includes(me)||!t)return send(400,{});
+   db.msgs.push({id:id(),gid:g.id,from:me,text:t,ts:Date.now(),seen:[me]});
+   g.members.filter(x=>x!==me).forEach(x=>note(x,me,'msg',g.id));save();return send(200,{})}
+  if(p==='/api/gadd'){const g=db.gchats.find(x=>x.id===b.g);if(!g||!g.members.includes(me))return send(404,{});
+   (Array.isArray(b.members)?b.members:[]).forEach(x=>{if(db.users.find(u=>u.id===x)&&!g.members.includes(x))g.members.push(x)});save();return send(200,{count:g.members.length})}
+  if(p==='/api/gname'){const g=db.gchats.find(x=>x.id===b.g);if(!g||!g.members.includes(me))return send(404,{});
+   if(b.name)g.name=String(b.name).slice(0,50);if(b.image){const im=await saveImg(b.image);if(im)g.image=im}save();return send(200,{ok:1})}
+  if(p==='/api/trends'){const since=Date.now()-7*864e5;const m={};db.posts.filter(po=>canSee(po,me)&&po.ts>=since).forEach(po=>{new Set(tagsOf(po.text)).forEach(t=>{m[t]=(m[t]||0)+1})});return send(200,Object.entries(m).sort((a,b2)=>b2[1]-a[1]).slice(0,30).map(([tag,n])=>({tag,n})))}
   if(p==='/api/suggestions'){const my=db.friends.filter(f=>f.ok&&(f.from===me||f.to===me)).map(f=>f.from===me?f.to:f.from);
    const pend=new Set(db.friends.filter(f=>!f.ok&&(f.from===me||f.to===me)).map(f=>f.from===me?f.to:f.from));const mySet=new Set(my);
    return send(200,db.users.filter(u=>u.id!==me&&u.ev!==false&&!mySet.has(u.id)&&!pend.has(u.id))
@@ -241,7 +258,7 @@ load().then(()=>http.createServer(async(req,res)=>{
   const af=path.join(UP,'a_'+k+'.mp3');
   if(!fs.existsSync(af)){try{const r=await fetch(src);if(!r.ok){res.writeHead(502);return res.end()}fs.writeFileSync(af,Buffer.from(await r.arrayBuffer()))}catch(e){res.writeHead(502);return res.end()}}
   res.writeHead(200,{'content-type':'audio/mpeg'});return fs.createReadStream(af).pipe(res)}
- let f=p.startsWith('/uploads/')?path.join(UP,path.basename(p)):path.join(__dirname,p==='/'?'index.html':(['app.js','style.css','index.html'].includes(path.basename(p))?path.basename(p):'index.html'));
+ let f=p.startsWith('/uploads/')?path.join(UP,path.basename(p)):path.join(__dirname,p==='/'?'index.html':(['app.js','style.css','index.html','sw.js'].includes(path.basename(p))?path.basename(p):'index.html'));
  if(p.startsWith('/uploads/')&&!fs.existsSync(f)&&!(await getImg(path.basename(p)))){res.writeHead(404);return res.end()}
  if(!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(__dirname,'index.html');
  res.writeHead(200,{'content-type':mime[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(res);
