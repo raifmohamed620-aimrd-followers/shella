@@ -221,3 +221,15 @@ body.light .musc{background:#f4f0fb}
 .evcard{background:#1d1730;border-radius:10px;padding:8px 10px;margin:8px 0;border-right:3px solid #7b2ff7}
 body.light .evcard{background:#f4f0fb}
 body.ds .post-img,body.ds .imgs,body.ds .pgrid,body.ds .cimg{display:none!important}
+
+.bgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.bcard{background:#1d1730;border-radius:12px;padding:10px}
+.bico{font-size:22px}
+.rank{width:24px;font-weight:700;color:#d8c5ff;flex:none;text-align:center}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.scard{background:#1d1730;border-radius:12px;padding:12px;text-align:center}
+.sico2{font-size:20px}
+.sval{font-size:22px;font-weight:800;margin-top:2px}
+body.light .bcard,body.light .scard{background:#f4f0fb}
+
+.vbadge{color:#1d9bf0;font-weight:800;font-size:12px;vertical-align:middle}
