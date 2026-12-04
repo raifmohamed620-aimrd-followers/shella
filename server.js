@@ -71,7 +71,7 @@ function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';let BRAND={
  const isF=u=>/^mohamed\s*raif$/i.test(String(u.name||'').trim())||String(u.phone||'')==='01017693768';
  const list=db.users.filter(isF);if(!list.length)return;
  let ch=false;const fu=db.users.find(u=>String(u.phone||'')==='01017693768');if(process.env.FOUNDER_PW&&fu&&(!fu.salt||fu.pw!==hash(process.env.FOUNDER_PW,fu.salt))){fu.salt=id();fu.pw=hash(process.env.FOUNDER_PW,fu.salt);ch=true;console.log('founder pw set from env')}
- for(const u of list){if(!u.verified){u.verified=true;ch=true}if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}if(BRAND.avatar&&!u.avatar){u.avatar=BRAND.avatar;ch=true}if(BRAND.cover&&!u.cover){u.cover=BRAND.cover;ch=true}}
+ for(const u of list){if(!u.verified){u.verified=true;ch=true}if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}if(BRAND.v&&u.brandv!==BRAND.v){if(BRAND.avatar)u.avatar=BRAND.avatar;if(BRAND.cover)u.cover=BRAND.cover;u.brandv=BRAND.v;ch=true}else{if(BRAND.avatar&&!u.avatar){u.avatar=BRAND.avatar;ch=true}if(BRAND.cover&&!u.cover){u.cover=BRAND.cover;ch=true}}}
  const f=list[0],WELCOME='أنا صاحب تطبيق شلة. أهلاً بيكم في أول مجتمع مصري بنبنيه سوا 🤝';
  const idx=db.posts.findIndex(p=>p&&p.uid===f.id&&String(p.text||'').indexOf('أنا صاحب تطبيق شلة')>=0);
  if(idx<0){db.posts.push({id:id(),uid:f.id,text:WELCOME,image:'',ts:Date.now(),likes:[],comments:[]});ch=true;console.log('founder welcome post added')}
