@@ -266,3 +266,5 @@ body.light .pftabs button{color:#65676b}
 .pftabs button.on{color:#1877f2;border-bottom-color:#1877f2}
 .pfcam{position:absolute;bottom:10px;left:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:38px;height:38px;display:flex;align-items:center;justify-content:center;font-size:17px;cursor:pointer;z-index:3;border:1px solid rgba(255,255,255,.35)}
 .pfavcam{left:auto;right:calc(50% - 62px);bottom:6px;width:34px;height:34px;font-size:15px}
+.gavw{position:relative;display:flex;align-items:center;cursor:pointer}
+.gcam{position:absolute;bottom:-2px;left:-2px;background:rgba(0,0,0,.65);color:#fff;border-radius:50%;width:18px;height:18px;font-size:10px;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.4)}
