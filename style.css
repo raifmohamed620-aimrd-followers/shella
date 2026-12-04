@@ -154,3 +154,5 @@ header.hd2{display:block;padding:0}
 .pbg-black{background:#111}
 .pbg-magenta{background:#d946ef}
 .pbg-white{background:#fff;color:#111}
+/* batch 16: music on posts */
+.musc{margin-top:6px;font-size:13px;background:#2a1f45;border-radius:10px;padding:6px 10px;color:#d8c5ff;display:inline-block}
