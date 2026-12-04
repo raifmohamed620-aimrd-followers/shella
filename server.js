@@ -36,7 +36,7 @@ const id=()=>crypto.randomBytes(6).toString('hex');
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const normPh=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,'');
 const isAdmin=u=>!!u&&(String(u.phone||'')==='01017693768'||/^mohamed\s*raif$/i.test(String(u.name||'').trim()));
-const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',fc:u.fc||0,avatar:u.avatar||'',cover:u.cover||'',followers:u.followers||[],online:Date.now()-(u.last||0)<12e4,last:u.last||0,recvMsg:u.recvMsg!==false,verified:!!u.verified});
+const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',fc:u.fc||0,avatar:u.avatar||'',cover:u.cover||'',followers:u.followers||[],online:Date.now()-(u.last||0)<12e4,last:u.last||0,recvMsg:u.recvMsg!==false,verified:!!u.verified,city:u.city||'',job:u.job||'',ig:u.ig||'',fb:u.fb||''});
 const rel=(x,y)=>db.friends.find(f=>(f.from===x&&f.to===y)||(f.from===y&&f.to===x));
 const R_TYPES=['like','love','haha','wow','sad','angry'];
 const normP=p=>{if(!Array.isArray(p.reactions))p.reactions=[];if(!Array.isArray(p.likes))p.likes=[];if(!Array.isArray(p.comments))p.comments=[];
@@ -161,7 +161,7 @@ load().then(()=>http.createServer(async(req,res)=>{
     .map(u=>({u,mut:my.filter(x=>{const r=rel(x,u.id);return r&&r.ok}).length}))
     .sort((a,b2)=>b2.mut-a.mut).slice(0,10).map(x=>({...pub(x.u),mutual:x.mut})))}
   if(p==='/api/delete'){const i=db.posts.findIndex(x=>x.id===b.id&&x.uid===me);if(i>=0){db.posts.splice(i,1);save()}return send(200,{})}
-  if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=await saveImg(b.avatar)||meU.avatar;if(b.cover)meU.cover=await saveImg(b.cover)||meU.cover;if(b.bday)meU.bday=String(b.bday).slice(0,5);if(typeof b.recvMsg==='boolean')meU.recvMsg=b.recvMsg;save();return send(200,pub(meU))}
+  if(p==='/api/profile'){if(b.name)meU.name=String(b.name).slice(0,40);if(typeof b.bio==='string')meU.bio=b.bio.slice(0,200);if(b.avatar)meU.avatar=await saveImg(b.avatar)||meU.avatar;if(b.cover)meU.cover=await saveImg(b.cover)||meU.cover;if(b.bday)meU.bday=String(b.bday).slice(0,5);if(typeof b.recvMsg==='boolean')meU.recvMsg=b.recvMsg;if(typeof b.city==='string')meU.city=b.city.slice(0,40);if(typeof b.job==='string')meU.job=b.job.slice(0,40);if(typeof b.ig==='string')meU.ig=b.ig.replace(/[^A-Za-z0-9._]/g,'').slice(0,30);if(typeof b.fb==='string')meU.fb=b.fb.replace(/[^A-Za-z0-9._]/g,'').slice(0,30);save();return send(200,pub(meU))}
   if(p==='/api/user'){const q=url.searchParams.get('u')||'';const u=db.users.find(x=>x.username===q||x.id===q);return u?send(200,fview(u,me)):send(404,{error:'مش موجود'})}
  if(p==='/api/block'){const u=db.users.find(x=>x.id===b.id);if(!u||u.id===me)return send(400,{});meU.blocked=meU.blocked||[];const i=meU.blocked.indexOf(u.id);
   if(i>=0)meU.blocked.splice(i,1);
