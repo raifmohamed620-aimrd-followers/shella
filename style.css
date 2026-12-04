@@ -94,3 +94,14 @@ input[type=tel]{width:100%;border-radius:12px}
 .stc.create .cav2 img{width:100%;height:100%;object-fit:cover}
 .stc.create .cfall{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;color:#fff}
 .stc.create .cplus{position:absolute;bottom:44px;right:50%;transform:translateX(50%);width:32px;height:32px;border-radius:50%;background:#7b2ff7;border:3px solid #1d1730;color:#fff;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;font-weight:700}
+/* batch 12: memories card + page */
+.memocard{background:linear-gradient(135deg,#2a1146,#3a1a5e)}
+.mrow{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.mmini{flex:none;width:96px;height:96px;border-radius:12px;overflow:hidden;background:#1d1730;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.mmini img{width:100%;height:100%;object-fit:cover}
+.mtxt{font-size:11px;padding:8px;text-align:center;opacity:.9}
+.mthumb{width:48px;height:48px;border-radius:10px;object-fit:cover;flex:none;display:flex;align-items:center;justify-content:center;background:#2a1f45;font-size:20px}
+/* batch 12b: friend requests block pinned at top of notifications */
+.fq{background:linear-gradient(135deg,#2a1146,#3a1a5e)}
+.fq .nt{border-bottom:1px solid #2c2540;padding:8px 0}
+.fq .nt:last-child{border-bottom:0}
