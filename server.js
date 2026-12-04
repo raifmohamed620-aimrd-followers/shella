@@ -2,7 +2,7 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const PORT=process.env.PORT||3000,DB=path.join(__dirname,'db.json'),UP=path.join(__dirname,'uploads');
 fs.mkdirSync(UP,{recursive:true});
-let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[],groups:[],pages:[],gchats:[],site:{name:'شلّة',logo:'',cover:'',welcome:''}};
+let db={users:[],posts:[],sessions:{},stories:[],msgs:[],notifs:[],friends:[],groups:[],pages:[],gchats:[],reports:[],site:{name:'شلّة',logo:'',cover:'',welcome:''}};
 if(fs.existsSync(DB)&&!process.env.GH_TOKEN)db=Object.assign(db,JSON.parse(fs.readFileSync(DB)));
 const GH=process.env.GH_TOKEN,REPO=process.env.GH_REPO||'raifmohamed620-aimrd-followers/shella-data';
 const gh=(m,p,b,raw)=>fetch('https://api.github.com/repos/'+REPO+'/contents/'+p,{method:m,headers:{authorization:'Bearer '+GH,'user-agent':'shella','accept':raw?'application/vnd.github.raw':'application/vnd.github+json'},body:b?JSON.stringify(b):undefined});
@@ -101,7 +101,7 @@ load().then(()=>http.createServer(async(req,res)=>{
    db.users=db.users.filter(u=>!(u.ev===false&&((em&&u.email===em)||(ph&&u.phone===ph))));
    if(ph&&db.users.find(u=>u.phone===ph))return send(400,{error:'الرقم ده مسجل قبل كده، سجّل دخول'});
    if(em&&db.users.find(u=>(u.email||'')===em))return send(400,{error:'الإيميل ده مسجل قبل كده، سجّل دخول'});
-   const salt=id();const u={id:id(),username:'u'+id(),phone:ph,email:em,name:String(b.name).trim().slice(0,40),salt,pw:hash(pw,salt),bio:'',avatar:'',followers:[]};
+   const salt=id();const u={id:id(),username:'u'+id(),phone:ph,email:em,name:String(b.name).trim().slice(0,40),salt,pw:hash(pw,salt),bio:'',avatar:'',followers:[],ts:Date.now()};
    if(em){u.ev=false;const r=await sendCode(u);if(!r.ok)return send(r.st||502,{error:r.error});db.users.push(u);save();return send(200,{pending:true,email:em})}
    db.users.push(u);
    const t=id()+id();db.sessions[t]=u.id;save();res.setHeader('set-cookie',`tok=${t};Path=/;HttpOnly;Max-Age=31536000`);return send(200,pub(u))}
@@ -268,6 +268,48 @@ load().then(()=>http.createServer(async(req,res)=>{
    Object.keys(db.sessions).forEach(k=>{if(db.sessions[k]===u.id)delete db.sessions[k]});
    (db.gchats||[]).forEach(g=>{g.members=(g.members||[]).filter(m=>m!==u.id)});
    save();return send(200,{ok:1})}
+  if(p==='/api/report'){const po=db.posts.find(x=>x.id===b.id);if(!po)return send(404,{error:'البوست مش موجود'});
+   db.reports=db.reports||[];
+   if(db.reports.some(r=>r.pid===po.id&&r.uid===me&&r.status==='open'))return send(200,{ok:1,dup:true});
+   db.reports.push({id:id(),pid:po.id,uid:me,reason:String(b.reason||'').slice(0,200),ts:Date.now(),status:'open'});save();return send(200,{ok:1})}
+  if(p==='/api/admin/reports'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});db.reports=db.reports||[];
+   const l=db.reports.filter(r=>r.status==='open').sort((a,b2)=>b2.ts-a.ts).slice(0,80).map(r=>{const po=db.posts.find(x=>x.id===r.pid);const u=db.users.find(x=>x.id===(po?po.uid:''))||{};
+    return{id:r.id,pid:r.pid,reason:r.reason||'',ts:r.ts,text:po?String(po.text||'').slice(0,160):'',gone:!po,author:{id:u.id||'',name:u.name||'؟',username:u.username||''},reporter:(db.users.find(x=>x.id===r.uid)||{}).name||'؟'}});
+   return send(200,l)}
+  if(p==='/api/admin/report-act'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});db.reports=db.reports||[];
+   const r=db.reports.find(x=>x.id===b.rid);if(!r)return send(404,{error:'البلاغ مش موجود'});const po=db.posts.find(x=>x.id===r.pid);
+   if(b.act==='del'){if(po){db.posts=db.posts.filter(x=>x.id!==po.id);db.reports=db.reports.filter(x=>x.pid!==po.id)}else db.reports=db.reports.filter(x=>x.id!==r.id)}
+   else if(b.act==='ban'){if(po){const u=db.users.find(x=>x.id===po.uid);if(u&&!isAdmin(u)){u.banned=true;Object.keys(db.sessions).forEach(k=>{if(db.sessions[k]===u.id)delete db.sessions[k]})}}db.reports=db.reports.filter(x=>x.id!==r.id)}
+   else db.reports=db.reports.filter(x=>x.id!==r.id);
+   save();return send(200,{ok:1})}
+  if(p==='/api/admin/broadcast'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});
+   const t=String(b.text||'').trim().slice(0,300);if(!t)return send(400,{error:'اكتب الرسالة الأول'});
+   let n=0;for(const u of db.users){if(u.id===me)continue;db.notifs.push({id:id(),to:u.id,from:me,type:'admin',text:t,ts:Date.now(),read:false});n++}
+   save();return send(200,{sent:n})}
+  if(p==='/api/admin/growth'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});
+   const out=[];const t0=new Date();t0.setHours(0,0,0,0);
+   for(let i=6;i>=0;i--){const st=t0.getTime()-i*864e5,en=st+864e5;
+    out.push({d:st,u:db.users.filter(x=>(x.ts||0)>=st&&(x.ts||0)<en).length,p:db.posts.filter(x=>(x.ts||0)>=st&&(x.ts||0)<en).length})}
+   return send(200,out)}
+  if(p==='/api/admin/backup'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});
+   const dump={app:'shella',v:1,at:Date.now(),users:db.users,posts:db.posts,stories:db.stories,msgs:db.msgs,notifs:db.notifs,friends:db.friends,groups:db.groups,pages:db.pages,gchats:db.gchats||[],reports:db.reports||[],site:db.site||{}};
+   const d=new Date();const two=n=>String(n).padStart(2,'0');
+   const nm='shella-backup-'+d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+'-'+two(d.getHours())+two(d.getMinutes())+'.json';
+   res.writeHead(200,{'content-type':'application/json; charset=utf-8','content-disposition':'attachment; filename="'+nm+'"','cache-control':'no-store'});
+   return res.end(JSON.stringify(dump))}
+  if(p==='/api/admin/restore'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});
+   const d=b&&b.data;if(!d||!Array.isArray(d.users)||!Array.isArray(d.posts))return send(400,{error:'الملف ده مش نسخة شلّة صحيحة'});
+   if(d.users.length>5000||d.posts.length>50000)return send(400,{error:'الملف كبير أكتر من المسموح'});
+   if(!d.users.some(u=>u&&String(u.phone||'')==='01017693768'))return send(400,{error:'النسخة دي مفيهاش حساب المؤسس، مش هينفع ترجعها'});
+   const arr=k=>Array.isArray(d[k])?d[k]:[];
+   db.users=d.users.filter(u=>u&&u.id&&u.name);
+   db.posts=d.posts.filter(x=>x&&x.id);
+   db.stories=arr('stories');db.msgs=arr('msgs');db.notifs=arr('notifs');db.friends=arr('friends');
+   db.groups=arr('groups');db.pages=arr('pages');db.gchats=arr('gchats');db.reports=arr('reports');
+   if(d.site&&typeof d.site==='object')db.site={name:String(d.site.name||'شلّة').slice(0,30),logo:String(d.site.logo||''),cover:String(d.site.cover||''),welcome:String(d.site.welcome||'').slice(0,300)};
+   const ids=new Set(db.users.map(u=>u.id));Object.keys(db.sessions).forEach(k=>{if(!ids.has(db.sessions[k]))delete db.sessions[k]});
+   save();founderFix();
+   return send(200,{ok:1,users:db.users.length,posts:db.posts.length,comments:db.posts.reduce((a,x)=>a+((x.comments||[]).length),0)})}
   if(p==='/api/admin/settings'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});
    db.site=db.site||{};
    if(typeof b.name==='string'&&b.name.trim())db.site.name=b.name.trim().slice(0,30);
