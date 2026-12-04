@@ -36,6 +36,13 @@ const id=()=>crypto.randomBytes(6).toString('hex');
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
 const normPh=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,'');
 const isAdmin=u=>!!u&&(String(u.phone||'')==='01017693768'||/^mohamed\s*raif$/i.test(String(u.name||'').trim()));
+const isFounderU=u=>!!u&&(String(u.phone||'')==='01017693768'||/^mohamed\s*raif$/i.test(String(u.name||'').trim()));
+const WELCOME_DEF='أنا صاحب تطبيق شلة. أهلاً بيكم في أول مجتمع مصري بنبنيه سوا 🤝';
+const welcomeText=()=>((db.site&&db.site.welcome)||WELCOME_DEF);
+const welcomeIdx=()=>{const f=db.users.filter(isFounderU)[0];if(!f)return -1;
+ let i=db.posts.findIndex(p=>p&&p.uid===f.id&&p.wl===true);
+ if(i<0)i=db.posts.findIndex(p=>p&&p.uid===f.id&&String(p.text||'').indexOf('أنا صاحب تطبيق شلة')>=0);
+ return i};
 const pub=u=>({id:u.id,username:u.username,name:u.name,bio:u.bio||'',fc:u.fc||0,avatar:u.avatar||'',cover:u.cover||'',followers:u.followers||[],online:Date.now()-(u.last||0)<12e4,last:u.last||0,recvMsg:u.recvMsg!==false,verified:!!u.verified,city:u.city||'',job:u.job||'',ig:u.ig||'',fb:u.fb||''});
 const rel=(x,y)=>db.friends.find(f=>(f.from===x&&f.to===y)||(f.from===y&&f.to===x));
 const R_TYPES=['like','love','haha','wow','sad','angry'];
@@ -72,10 +79,11 @@ function founderFix(){try{const FOUNDER='مؤسس تطبيق شلة';let BRAND={
  const list=db.users.filter(isF);if(!list.length)return;
  let ch=false;const fu=db.users.find(u=>String(u.phone||'')==='01017693768');if(process.env.FOUNDER_PW&&fu&&(!fu.salt||fu.pw!==hash(process.env.FOUNDER_PW,fu.salt))){fu.salt=id();fu.pw=hash(process.env.FOUNDER_PW,fu.salt);ch=true;console.log('founder pw set from env')}
  for(const u of list){if(!u.verified){u.verified=true;ch=true}if(u.bio!==FOUNDER){u.bio=FOUNDER;ch=true}if(!(u.fc>=10000)){u.fc=10000;ch=true}if(BRAND.v&&u.brandv!==BRAND.v){if(BRAND.avatar)u.avatar=BRAND.avatar;if(BRAND.cover)u.cover=BRAND.cover;u.brandv=BRAND.v;ch=true}else{if(BRAND.avatar&&!u.avatar){u.avatar=BRAND.avatar;ch=true}if(BRAND.cover&&!u.cover){u.cover=BRAND.cover;ch=true}}}
- const f=list[0],WELCOME=(db.site&&db.site.welcome)||'أنا صاحب تطبيق شلة. أهلاً بيكم في أول مجتمع مصري بنبنيه سوا 🤝';
- const idx=db.posts.findIndex(p=>p&&p.uid===f.id&&String(p.text||'').indexOf('أنا صاحب تطبيق شلة')>=0);
- if(idx<0){db.posts.push({id:id(),uid:f.id,text:WELCOME,image:'',ts:Date.now(),likes:[],comments:[]});ch=true;console.log('founder welcome post added')}
- else if(idx!==db.posts.length-1){const wp=db.posts.splice(idx,1)[0];db.posts.push(wp);ch=true;console.log('founder welcome post moved to feed top')}
+ const f=list[0],WELCOME=welcomeText();
+ const idx=welcomeIdx();
+ if(idx<0){db.posts.push({id:id(),uid:f.id,text:WELCOME,image:'',ts:Date.now(),likes:[],comments:[],wl:true});ch=true;console.log('founder welcome post added')}
+ else{const wp=db.posts[idx];if(wp.wl!==true){wp.wl=true;ch=true}if(String(wp.text||'')!==WELCOME){wp.text=WELCOME;ch=true}
+  if(idx!==db.posts.length-1){db.posts.splice(idx,1);db.posts.push(wp);ch=true;console.log('founder welcome post moved to feed top')}}
  if(ch){save();console.log('founder profile fixed',list.length)}return ch}catch(e){console.log('founderFix failed',e.message)}}
 load().then(()=>http.createServer(async(req,res)=>{
  const send=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
@@ -263,7 +271,10 @@ load().then(()=>http.createServer(async(req,res)=>{
   if(p==='/api/admin/settings'){if(!isAdmin(meU))return send(403,{error:'للأدمين بس'});
    db.site=db.site||{};
    if(typeof b.name==='string'&&b.name.trim())db.site.name=b.name.trim().slice(0,30);
-   if(typeof b.welcome==='string')db.site.welcome=b.welcome.slice(0,300);
+   if(typeof b.welcome==='string'){db.site.welcome=b.welcome.slice(0,300);
+    const wv=welcomeText();const wi=welcomeIdx();
+    if(wi>=0){db.posts[wi].text=wv;db.posts[wi].wl=true}
+    else{const f=db.users.filter(isFounderU)[0];if(f)db.posts.push({id:id(),uid:f.id,text:wv,image:'',ts:Date.now(),likes:[],comments:[],wl:true})}}
    if(b.logo){const im=await saveImg(b.logo);if(im)db.site.logo=im}
    if(b.cover){const im=await saveImg(b.cover);if(im)db.site.cover=im}
    save();return send(200,{name:db.site.name,logo:db.site.logo||'',cover:db.site.cover||'',welcome:db.site.welcome||''})}
