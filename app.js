@@ -12,7 +12,7 @@ const ago=t=>{const m=(Date.now()-t)/6e4;return m<1?'دلوقتي':m<60?`من ${
 const RX={like:'👍',love:'❤️',haha:'😆',wow:'😮',sad:'😢',angry:'😡'};
 const linkTags=s=>esc(s).replace(/#([\p{L}\p{N}_]+)/gu,(m,t)=>`<a onclick="openTag('${t}')">#${t}</a>`);
 const VFSVG='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1877f2"/><path d="M6.8 12.6l3.3 3.3 7-7.4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const nm=(n,v)=>esc(n)+(v?`<span class="vbadge" title="حساب موثّق">${VFSVG}</span>`:'');
+const nm=(n,v)=>`<bdi>${esc(n)}${v?`<span class="vbadge" title="حساب موثّق">${VFSVG}</span>`:''}</bdi>`;
 const av=(u,big)=>`<div class="av ${big?'big':''}" onclick="go('${u.username}')">${u.avatar?`<img src="${u.avatar}">`:esc((u.name||'?')[0])}${u.online?'<i class="onl"></i>':''}</div>`;
 const fileData=f=>new Promise(r=>{const x=new FileReader();x.onload=()=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1200/i.width),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.82))};i.src=x.result};x.readAsDataURL(f)});
 let pending=null;
